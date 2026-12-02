@@ -1,0 +1,2536 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>TEAM POOL</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <style>
+    :root { --slate-dark: #0f172a; }
+    body { background: #f8fafc; font-family: system-ui, -apple-system, sans-serif; padding-bottom: 84px; }
+    .num-tabular { font-variant-numeric: tabular-nums; }
+    .card { border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 1rem; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); }
+    .hero-ledger-card {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #fff;
+      border-radius: 1.25rem;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25);
+    }
+    .wallet-pill-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .avatar-circle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: #0d6efd;
+      color: #fff;
+      font-weight: 700;
+      object-fit: cover;
+    }
+    .avatar-sm { width: 34px; height: 34px; font-size: 0.85rem; }
+    .avatar-lg { width: 58px; height: 58px; font-size: 1.35rem; }
+    .feed-avatar { width: 34px; height: 34px; flex-shrink: 0; }
+    .feed-post-img { max-height: 320px; width: 100%; object-fit: cover; border-radius: 0.75rem; }
+    .bottom-nav { z-index: 1030; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .bottom-nav-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      align-items: center;
+      height: 62px;
+    }
+    .bottom-nav .nav-link { font-size: 0.7rem; padding: 4px 0; cursor: pointer; }
+    .plus-btn-wrap { display: flex; justify-content: center; align-items: center; }
+    .chat-page-wrap {
+      display: flex;
+      flex-direction: column;
+      height: calc(100dvh - 148px);
+      min-height: 400px;
+      max-height: 800px;
+    }
+    .chat-messages-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    #chatBox { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .chat-composer-fixed {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      z-index: 1025;
+      padding: 0.35rem 0.75rem;
+      background: rgba(248, 250, 252, 0.95);
+      backdrop-filter: blur(6px);
+    }
+    .chat-composer-inner { max-width: 680px; margin: 0 auto; }
+  </style>
+</head>
+<body class="bg-light">
+
+  <main class="container py-3" style="max-width: 680px;">
+    <!-- Top Workspace Switcher (when user belongs to multiple teams) -->
+    <div id="topWorkspaceBar" class="d-none justify-content-between align-items-center mb-2 gap-2">
+      <span class="small text-muted">Workspace:</span>
+      <select id="topTeamSelect" class="form-select form-select-sm rounded-pill w-auto" onchange="switchTeam(this.value)"></select>
+    </div>
+
+    <!-- Dynamic Flash Banner -->
+    <div id="flashContainer"></div>
+
+    <!-- Loading Screen -->
+    <div id="loadingView" class="text-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+      <div class="small text-muted mt-2">Connecting to TEAM POOL...</div>
+    </div>
+
+    <!-- Firebase Setup Screen (Shown only until you paste your firebaseConfig) -->
+    <div id="setupConfigView" class="card p-4 mx-auto mt-3 d-none" style="max-width: 480px;">
+      <h5 class="fw-bold mb-2"><i class="bi bi-fire text-warning me-1"></i>Connect Your Free Firebase Project</h5>
+      <p class="small text-muted mb-3">
+        Paste your Firebase Web App config below once (or hardcode it inside <code>index.html</code>) to run TEAM POOL 100% free on GitHub Pages.
+      </p>
+      <textarea id="firebaseConfigPaste" rows="7" class="form-control form-control-sm font-monospace mb-3" placeholder='{
+  "apiKey": "AIzaSy...",
+  "authDomain": "your-app.firebaseapp.com",
+  "databaseURL": "https://your-app-default-rtdb.firebaseio.com",
+  "projectId": "your-app",
+  "storageBucket": "your-app.appspot.com",
+  "messagingSenderId": "123456789",
+  "appId": "1:123456789:web:abcdef"
+}'></textarea>
+      <button type="button" class="btn btn-primary w-100 rounded-pill fw-semibold" onclick="saveRuntimeFirebaseConfig()">Save &amp; Connect</button>
+    </div>
+
+    <!-- AUTH VIEW: LOGIN & REGISTER -->
+    <div id="authView" class="d-none">
+      <!-- Login Card -->
+      <div id="loginCard" class="card p-4 mx-auto mt-3" style="max-width: 420px;">
+        <div class="text-center mb-3">
+          <img src="./logo.png" onerror="this.style.display='none'" alt="TEAM POOL" width="88" height="88" class="rounded-4 object-fit-cover shadow-sm border mb-2">
+          <h4 class="fw-bold mb-1">Sign in to TEAM POOL</h4>
+          <p class="text-muted small mb-0">Smart. Connected. Bold.</p>
+        </div>
+        <form onsubmit="handleLogin(event)">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Email Address</label>
+            <input type="email" id="loginEmail" class="form-control" placeholder="you@company.com" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Password</label>
+            <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-semibold">Sign In</button>
+        </form>
+        <p class="mt-3 mb-0 text-center small text-muted">
+          New to TEAM POOL? <a href="#" onclick="toggleAuthMode('register'); return false;" class="fw-semibold text-decoration-none">Create an account</a>
+        </p>
+      </div>
+
+      <!-- Register Card -->
+      <div id="registerCard" class="card p-4 mx-auto mt-3 d-none" style="max-width: 420px;">
+        <div class="text-center mb-3">
+          <img src="./logo.png" onerror="this.style.display='none'" alt="TEAM POOL" width="88" height="88" class="rounded-4 object-fit-cover shadow-sm border mb-2">
+          <h4 class="fw-bold mb-1">Create Account</h4>
+          <p class="text-muted small mb-0">Join TEAM POOL and create a workspace or open a team invite link</p>
+        </div>
+        <form onsubmit="handleRegister(event)">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Full Name</label>
+            <input type="text" id="regName" class="form-control" placeholder="Your full name" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Email Address</label>
+            <input type="email" id="regEmail" class="form-control" placeholder="you@company.com" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Password (min 6 chars)</label>
+            <input type="password" id="regPassword" minlength="6" class="form-control" placeholder="Create a strong password" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-semibold">Create Account</button>
+        </form>
+        <p class="mt-3 mb-0 text-center small text-muted">
+          Already registered? <a href="#" onclick="toggleAuthMode('login'); return false;" class="fw-semibold text-decoration-none">Sign in</a>
+        </p>
+      </div>
+    </div>
+
+    <!-- MAIN APP CONTAINER -->
+    <div id="appView" class="d-none">
+      <!-- TAB 1: OVERVIEW (DASHBOARD) -->
+      <section id="tab-dashboard" class="app-tab"></section>
+
+      <!-- TAB 2: MY LEDGER -->
+      <section id="tab-my_transactions" class="app-tab d-none"></section>
+
+      <!-- TAB 3: ALL TRANSACTIONS -->
+      <section id="tab-all_transactions" class="app-tab d-none"></section>
+
+      <!-- TAB 4: WORKSPACE / PROFILE -->
+      <section id="tab-profile" class="app-tab d-none"></section>
+
+      <!-- TAB 5: TEAM CHAT -->
+      <section id="tab-chat" class="app-tab d-none"></section>
+
+      <!-- TAB 6: TEAM FEED & POLLS -->
+      <section id="tab-feed" class="app-tab d-none"></section>
+    </div>
+  </main>
+
+  <!-- Bottom Navigation Bar -->
+  <nav id="bottomNav" class="bottom-nav fixed-bottom bg-white border-top shadow-sm d-none">
+    <div class="bottom-nav-inner">
+      <a onclick="navigateTo('dashboard')" data-tab="dashboard" class="nav-link text-center active text-primary fw-bold">
+        <i class="bi bi-grid-1x2-fill d-block fs-5"></i>
+        <span>Overview</span>
+      </a>
+      <a onclick="navigateTo('my_transactions')" data-tab="my_transactions" class="nav-link text-center text-muted">
+        <i class="bi bi-wallet2 d-block fs-5"></i>
+        <span>My Ledger</span>
+      </a>
+      <div class="plus-btn-wrap">
+        <button type="button"
+                class="btn btn-primary rounded-circle shadow d-inline-flex align-items-center justify-content-center"
+                style="width: 48px; height: 48px; margin-top: -20px; border: 3px solid #fff;"
+                data-bs-toggle="modal"
+                data-bs-target="#quickPlusMenuModal"
+                aria-label="Quick Actions">
+          <i class="bi bi-plus-lg fs-4"></i>
+        </button>
+      </div>
+      <a onclick="navigateTo('all_transactions')" data-tab="all_transactions" class="nav-link text-center text-muted">
+        <i class="bi bi-journal-text d-block fs-5"></i>
+        <span>All Txns</span>
+      </a>
+      <a onclick="navigateTo('profile')" data-tab="profile" class="nav-link text-center text-muted">
+        <i class="bi bi-person-badge d-block fs-5"></i>
+        <span>Workspace</span>
+      </a>
+    </div>
+  </nav>
+
+  <!-- Quick Action Menu under Center + Button -->
+  <div class="modal fade" id="quickPlusMenuModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-1">
+          <div>
+            <h6 class="modal-title fw-bold mb-0">Quick Actions</h6>
+            <small class="text-muted" id="quickMenuTeamName">TEAM POOL</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body pt-2 d-grid gap-2">
+          <button type="button" class="btn btn-primary rounded-4 p-3 text-start d-flex align-items-center justify-content-between shadow-sm" onclick="openGlobalScanPayModal()">
+            <div class="d-flex align-items-center gap-3">
+              <span class="bg-white text-primary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px;">
+                <i class="bi bi-qr-code-scan fs-5"></i>
+              </span>
+              <div>
+                <div class="fw-bold">Scan &amp; Pay Shop QR</div>
+                <div class="small text-white-50">Pay via phone app with URN &amp; auto-submit bill</div>
+              </div>
+            </div>
+            <i class="bi bi-chevron-right"></i>
+          </button>
+
+          <button type="button" class="btn btn-light border rounded-4 p-3 text-start d-flex align-items-center justify-content-between" onclick="jumpToManualEntry()">
+            <div class="d-flex align-items-center gap-3">
+              <span class="bg-success bg-opacity-10 text-success rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px;">
+                <i class="bi bi-receipt fs-5"></i>
+              </span>
+              <div>
+                <div class="fw-bold text-dark" id="quickManualEntryTitle">Submit Bill / Deposit</div>
+                <div class="small text-muted">Add a bill claim or ledger entry manually</div>
+              </div>
+            </div>
+            <i class="bi bi-chevron-right text-muted"></i>
+          </button>
+
+          <button type="button" class="btn btn-light border rounded-4 p-3 text-start d-flex align-items-center justify-content-between" onclick="closeModalAndNav('feed')">
+            <div class="d-flex align-items-center gap-3">
+              <span class="bg-info bg-opacity-10 text-info rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px;">
+                <i class="bi bi-collection-play fs-5"></i>
+              </span>
+              <div>
+                <div class="fw-bold text-dark">Team Feed &amp; Polls</div>
+                <div class="small text-muted">Post updates, receipt photos, or vote on polls</div>
+              </div>
+            </div>
+            <i class="bi bi-chevron-right text-muted"></i>
+          </button>
+
+          <button type="button" class="btn btn-light border rounded-4 p-3 text-start d-flex align-items-center justify-content-between" onclick="closeModalAndNav('chat')">
+            <div class="d-flex align-items-center gap-3">
+              <span class="bg-dark bg-opacity-10 text-dark rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px;">
+                <i class="bi bi-chat-dots fs-5"></i>
+              </span>
+              <div>
+                <div class="fw-bold text-dark">Team Chat</div>
+                <div class="small text-muted">Real-time messaging &amp; photo sharing</div>
+              </div>
+            </div>
+            <i class="bi bi-chevron-right text-muted"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Scan & Pay Vendor QR Modal -->
+  <div class="modal fade" id="scanVendorQrModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-1">
+          <div>
+            <h6 class="modal-title fw-bold mb-0"><i class="bi bi-qr-code-scan text-primary me-1"></i>Scan &amp; Pay Shop QR</h6>
+            <small class="text-muted">Scan QR, enter item &amp; amount, pay via phone app with URN</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="stopVendorQrScanner()"></button>
+        </div>
+        <div class="modal-body pt-2">
+          <div class="d-flex gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="startVendorQrScanner()">
+              <i class="bi bi-camera-video me-1"></i>Start Camera
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="stopVendorQrScanner()">Stop Camera</button>
+          </div>
+          <div id="qr-reader" class="mb-3 rounded-3 overflow-hidden" style="width: 100%; max-width: 360px;"></div>
+
+          <form onsubmit="handleScanPaySubmit(event)">
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1">Vendor UPI ID (VPA)</label>
+                <input type="text" id="vendorVpaInput" class="form-control form-control-sm" placeholder="shop@upi" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1">Shop / Vendor Name</label>
+                <input type="text" id="vendorNameInput" class="form-control form-control-sm" placeholder="e.g., Grocery Store" required>
+              </div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1">Paying For (Material / Item)</label>
+                <input type="text" id="vendorMaterialInput" class="form-control form-control-sm" placeholder="e.g., Vegetables" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small text-muted mb-1">Category</label>
+                <select id="vendorCategoryInput" class="form-select form-select-sm" onchange="toggleSpecifyInput(this, 'qrCustomCatWrap')" required></select>
+              </div>
+            </div>
+            <div class="mb-2 d-none" id="qrCustomCatWrap">
+              <input type="text" id="vendorCustomCatInput" class="form-control form-control-sm" placeholder="Specify custom expense item">
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-5">
+                <label class="form-label small text-muted mb-1">Amount (₹)</label>
+                <input type="number" step="0.01" id="vendorAmountInput" class="form-control form-control-sm num-tabular" placeholder="0.00" required>
+              </div>
+              <div class="col-7">
+                <label class="form-label small text-muted mb-1">Message (Optional)</label>
+                <input type="text" id="vendorRemarksInput" class="form-control form-control-sm" placeholder="Optional note">
+              </div>
+            </div>
+            <div id="scanPayResultBox" class="alert alert-info small py-2 px-3 rounded-3 d-none mb-2"></div>
+            <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2">
+              <i class="bi bi-send-check me-1"></i>Pay via Phone App (URN Message) &amp; Auto-Submit Bill
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popup 1: Pending Bills by Member -->
+  <div class="modal fade" id="pendingByPersonModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-2">
+          <div>
+            <h6 class="modal-title fw-bold mb-0"><i class="bi bi-people-fill text-warning me-1"></i>Pending Bills by Member</h6>
+            <small class="text-muted">Tap a person to inspect their pending transactions</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body pt-1" id="pendingByPersonBody"></div>
+        <div class="modal-footer bg-light border-top flex-column align-items-stretch gap-1" id="pendingByPersonFooter"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popup 2: Individual Person's Pending Transactions -->
+  <div class="modal fade" id="personPendingDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-2">
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-light border rounded-pill px-2" onclick="backToPendingByPersonModal()">
+              <i class="bi bi-arrow-left"></i>
+            </button>
+            <div>
+              <h6 class="modal-title fw-bold mb-0" id="personPendingModalTitle">Pending Transactions</h6>
+              <small class="text-muted" id="personPendingModalSubtitle">Individual pending items</small>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body pt-1" id="personPendingTransactionsList"></div>
+        <div class="modal-footer bg-light border-top flex-column align-items-stretch gap-1">
+          <div class="d-flex justify-content-between align-items-center small">
+            <span class="text-muted">Pending Credit</span>
+            <span class="fw-semibold text-success num-tabular" id="personPendingModalCredit">+₹0.00</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center small">
+            <span class="text-muted">Pending Debit</span>
+            <span class="fw-semibold text-danger num-tabular" id="personPendingModalDebit">-₹0.00</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center pt-1 border-top">
+            <span class="fw-bold small text-uppercase text-muted">Sum Total</span>
+            <span class="fw-bold fs-5 text-warning num-tabular" id="personPendingModalTotal">₹0.00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cashier Approve & Pay Modal -->
+  <div class="modal fade" id="cashierPayModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-1">
+          <div>
+            <h6 class="modal-title fw-bold mb-0"><i class="bi bi-wallet2 text-primary me-1"></i>Approve &amp; Pay Bill</h6>
+            <small class="text-muted" id="cashierPaySubtitle">Settle to team member using the transaction URN</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form onsubmit="handleCashierPaySubmit(event)">
+          <input type="hidden" id="cashierPayClaimId">
+          <div class="modal-body pt-2">
+            <div class="p-3 rounded-3 bg-light border mb-3">
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="small text-muted">Amount to Pay</span>
+                <span class="fw-bold fs-5 num-tabular text-primary" id="cashierPayAmountText">₹0.00</span>
+              </div>
+              <div class="small mt-1">
+                <strong>Reference (URN):</strong> <span class="badge bg-dark rounded-pill" id="cashierPayUrnText">—</span>
+              </div>
+              <div class="small text-muted mt-1" id="cashierPayDetailsText"></div>
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label small text-muted mb-1">Payment Method</label>
+              <select id="cashierPaymentMethodSelect" class="form-select form-select-sm" onchange="updateCashierUpiLink()" required>
+                <option value="UPI App">UPI App (GPay / PhonePe / Paytm / BHIM — URN as Note)</option>
+                <option value="Cash">Cash Settlement</option>
+                <option value="Bank Transfer">Bank Transfer (IMPS / NEFT / UPI)</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label small text-muted mb-1">Team Member UPI ID (Reimbursement Payee)</label>
+              <input type="text" id="cashierPayeeUpiInput" class="form-control form-control-sm" placeholder="member@upi" oninput="updateCashierUpiLink()">
+            </div>
+
+            <div class="d-grid gap-2 mb-2">
+              <a href="#" id="cashierOpenUpiAppBtn" class="btn btn-outline-primary btn-sm rounded-pill py-2">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Open Phone Payment App (with URN Note)
+              </a>
+              <button type="submit" class="btn btn-success btn-sm rounded-pill py-2">
+                <i class="bi bi-check2-circle me-1"></i>Approve &amp; Confirm Payment (Same URN)
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Team Modal -->
+  <div class="modal fade" id="createTeamModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-1">
+          <h6 class="modal-title fw-bold">Create New Team Workspace</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form onsubmit="handleCreateTeam(event)">
+          <div class="modal-body pt-2">
+            <div class="mb-2">
+              <label class="form-label small text-muted mb-1">Team Name</label>
+              <input type="text" id="newTeamNameInput" class="form-control form-control-sm" placeholder="e.g., Flat 4B Pool" required>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small text-muted mb-1">City / Location (optional)</label>
+              <input type="text" id="newTeamCityInput" class="form-control form-control-sm" placeholder="e.g., Jadcherla">
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4">Create Workspace</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Two-Step Leave Team Modal -->
+  <div class="modal fade" id="leaveTeamModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-1">
+          <h6 class="modal-title fw-bold text-danger" id="leaveTeamModalTitle">Leave Team</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form onsubmit="handleLeaveTeamSubmit(event)">
+          <input type="hidden" id="leaveTeamIdInput">
+          <div class="modal-body pt-2">
+            <p class="small text-muted mb-3">Leaving a team as a regular member submits an exit request for Cashier approval. Please confirm both steps:</p>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="leaveStep1" required>
+              <label class="form-check-label small" for="leaveStep1">Step 1: I understand I want to leave this team workspace.</label>
+            </div>
+            <div class="form-check mb-3">
+              <input class="form-check-input" type="checkbox" id="leaveStep2" required>
+              <label class="form-check-label small" for="leaveStep2">Step 2: I confirm this exit request is intentional.</label>
+            </div>
+            <div class="mb-1">
+              <label class="form-label small text-muted mb-1">Reason (optional)</label>
+              <input type="text" id="leaveReasonInput" class="form-control form-control-sm" placeholder="Reason for leaving">
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-danger rounded-pill px-4">Confirm Leave</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notifications Modal -->
+  <div class="modal fade" id="notificationsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 rounded-4">
+        <div class="modal-header border-0 pb-1">
+          <div>
+            <h6 class="modal-title fw-bold mb-0"><i class="bi bi-bell-fill text-primary me-1"></i>Notifications</h6>
+            <small class="text-muted">Recent updates in your workspace</small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body pt-2" id="notificationsModalBody"></div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-sm btn-outline-primary w-100 rounded-pill" onclick="markAllNotificationsRead()">Mark All as Read</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- External Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    // =========================================================================
+    // 1. FIREBASE CONFIGURATION (Replace with your Firebase Web Config)
+    // =========================================================================
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "PASTE_YOUR_API_KEY",
+      authDomain: "PASTE_YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://PASTE_YOUR_PROJECT-default-rtdb.firebaseio.com",
+      projectId: "PASTE_YOUR_PROJECT",
+      storageBucket: "PASTE_YOUR_PROJECT.appspot.com",
+      messagingSenderId: "PASTE_SENDER_ID",
+      appId: "PASTE_APP_ID"
+    };
+
+    const CATEGORIES = [
+      "Monthly Deposit", "Vegetables", "Monthly Shopping", "Petrol",
+      "Rice Bag", "Oil", "Chicken", "Curd", "Masala", "Water",
+      "Outing Expenses", "Others (Specify)"
+    ];
+    const EXPENSE_CATEGORIES = CATEGORIES.filter(c => c !== "Monthly Deposit");
+
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+    let currentUserProfile = null;
+    let activeTeamId = null;
+    let activeTab = "dashboard";
+    let selectedLedgerUserId = null;
+    let pendingInviteCode = new URLSearchParams(window.location.search).get("join") || "";
+
+    // Live State Mirrors
+    let state = {
+      users: {},
+      teams: {},
+      ledger: {},
+      claims: {},
+      personalTx: {},
+      chat: {},
+      feed: {},
+      leaveRequests: {},
+      notifications: {}
+    };
+    let teamListeners = [];
+    let pendingByUserCache = [];
+    let activeCashierPay = { claimId: null, amount: "0.00", urn: "", memberName: "Member" };
+    let globalHtml5QrInstance = null;
+    let chatPendingImageDataUrl = null;
+
+    // Populate category dropdowns
+    document.getElementById("vendorCategoryInput").innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join("");
+
+    // =========================================================================
+    // 2. INITIALIZATION & FIREBASE BOOTSTRAP
+    // =========================================================================
+    function getFirebaseConfig() {
+      if (DEFAULT_FIREBASE_CONFIG.apiKey && !DEFAULT_FIREBASE_CONFIG.apiKey.startsWith("PASTE_")) {
+        return DEFAULT_FIREBASE_CONFIG;
+      }
+      try {
+        const saved = localStorage.getItem("teampool_firebase_config");
+        if (saved) return JSON.parse(saved);
+      } catch (e) {}
+      return null;
+    }
+
+    function saveRuntimeFirebaseConfig() {
+      try {
+        const raw = document.getElementById("firebaseConfigPaste").value.trim();
+        const parsed = JSON.parse(raw);
+        if (!parsed.apiKey || !parsed.databaseURL) {
+          showFlash("Please paste valid JSON containing apiKey and databaseURL.", "danger");
+          return;
+        }
+        localStorage.setItem("teampool_firebase_config", JSON.stringify(parsed));
+        window.location.reload();
+      } catch (e) {
+        showFlash("Invalid JSON format. Copy the exact object from Firebase Project Settings.", "danger");
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const cfg = getFirebaseConfig();
+      if (!cfg) {
+        document.getElementById("loadingView").classList.add("d-none");
+        document.getElementById("setupConfigView").classList.remove("d-none");
+        return;
+      }
+
+      firebase.initializeApp(cfg);
+      auth = firebase.auth();
+      db = firebase.database();
+
+      auth.onAuthStateChanged(async (user) => {
+        document.getElementById("loadingView").classList.add("d-none");
+        if (!user) {
+          currentUser = null;
+          currentUserProfile = null;
+          detachTeamListeners();
+          document.getElementById("appView").classList.add("d-none");
+          document.getElementById("bottomNav").classList.add("d-none");
+          document.getElementById("topWorkspaceBar").classList.add("d-none");
+          document.getElementById("authView").classList.remove("d-none");
+          return;
+        }
+
+        currentUser = user;
+        document.getElementById("authView").classList.add("d-none");
+        document.getElementById("appView").classList.remove("d-none");
+        document.getElementById("bottomNav").classList.remove("d-none");
+
+        await ensureUserRecord(user);
+        bindGlobalListeners();
+      });
+    });
+
+    async function ensureUserRecord(user) {
+      const userRef = db.ref(`users/${user.uid}`);
+      const snap = await userRef.once("value");
+      if (!snap.exists()) {
+        const allUsersSnap = await db.ref("users").limitToFirst(1).once("value");
+        const isFirst = !allUsersSnap.exists();
+        const profile = {
+          uid: user.uid,
+          name: user.displayName || user.email.split("@")[0],
+          email: user.email.toLowerCase(),
+          upi_id: "",
+          avatar_data: "",
+          is_super_admin: isFirst,
+          active_team_id: ""
+        };
+        await userRef.set(profile);
+        currentUserProfile = profile;
+      } else {
+        currentUserProfile = snap.val();
+      }
+
+      if (pendingInviteCode) {
+        await joinTeamByInviteCode(pendingInviteCode);
+        pendingInviteCode = "";
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
+    function bindGlobalListeners() {
+      db.ref("users").on("value", (snap) => {
+        state.users = snap.val() || {};
+        if (currentUser && state.users[currentUser.uid]) {
+          currentUserProfile = state.users[currentUser.uid];
+        }
+        renderCurrentView();
+      });
+
+      db.ref("teams").on("value", (snap) => {
+        state.teams = snap.val() || {};
+        syncActiveTeamSelection();
+        renderCurrentView();
+      });
+
+      db.ref(`notifications/${currentUser.uid}`).on("value", (snap) => {
+        state.notifications = snap.val() || {};
+        renderCurrentView();
+      });
+    }
+
+    function syncActiveTeamSelection() {
+      const myTeams = getUserTeams();
+      const savedActive = currentUserProfile?.active_team_id;
+      let nextTeamId = null;
+
+      if (savedActive && myTeams.some(t => t.id === savedActive)) {
+        nextTeamId = savedActive;
+      } else if (myTeams.length > 0) {
+        nextTeamId = myTeams[0].id;
+        db.ref(`users/${currentUser.uid}/active_team_id`).set(nextTeamId);
+      }
+
+      // Top bar switcher
+      const topBar = document.getElementById("topWorkspaceBar");
+      const topSelect = document.getElementById("topTeamSelect");
+      if (myTeams.length > 1) {
+        topBar.classList.remove("d-none");
+        topBar.classList.add("d-flex");
+        topSelect.innerHTML = myTeams.map(t => `<option value="${t.id}" ${t.id === nextTeamId ? "selected" : ""}>${escapeHtml(t.name)}</option>`).join("");
+      } else {
+        topBar.classList.add("d-none");
+        topBar.classList.remove("d-flex");
+      }
+
+      if (nextTeamId !== activeTeamId) {
+        activeTeamId = nextTeamId;
+        attachTeamListeners(activeTeamId);
+        if (!activeTeamId) {
+          navigateTo("profile");
+        }
+      }
+    }
+
+    function detachTeamListeners() {
+      teamListeners.forEach(({ ref, cb }) => ref.off("value", cb));
+      teamListeners = [];
+    }
+
+    function attachTeamListeners(teamId) {
+      detachTeamListeners();
+      state.ledger = {};
+      state.claims = {};
+      state.personalTx = {};
+      state.chat = {};
+      state.feed = {};
+      state.leaveRequests = {};
+      if (!teamId) return;
+
+      const paths = [
+        ["ledger", `team_data/${teamId}/ledger`],
+        ["claims", `team_data/${teamId}/claims`],
+        ["personalTx", `team_data/${teamId}/personal_tx`],
+        ["chat", `team_data/${teamId}/chat`],
+        ["feed", `team_data/${teamId}/feed`],
+        ["leaveRequests", `team_data/${teamId}/leave_requests`]
+      ];
+
+      paths.forEach(([key, path]) => {
+        const ref = db.ref(path);
+        const cb = (snap) => {
+          state[key] = snap.val() || {};
+          renderCurrentView();
+        };
+        ref.on("value", cb);
+        teamListeners.push({ ref, cb });
+      });
+    }
+
+    // =========================================================================
+    // 3. AUTHENTICATION HANDLERS
+    // =========================================================================
+    function toggleAuthMode(mode) {
+      document.getElementById("loginCard").classList.toggle("d-none", mode !== "login");
+      document.getElementById("registerCard").classList.toggle("d-none", mode !== "register");
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      try {
+        await auth.signInWithEmailAndPassword(
+          document.getElementById("loginEmail").value.trim(),
+          document.getElementById("loginPassword").value
+        );
+      } catch (err) {
+        showFlash(err.message, "danger");
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById("regName").value.trim();
+      const email = document.getElementById("regEmail").value.trim();
+      const password = document.getElementById("regPassword").value;
+      try {
+        const cred = await auth.createUserWithEmailAndPassword(email, password);
+        await cred.user.updateProfile({ displayName: name });
+        const allUsersSnap = await db.ref("users").limitToFirst(1).once("value");
+        const isFirst = !allUsersSnap.exists();
+        await db.ref(`users/${cred.user.uid}`).set({
+          uid: cred.user.uid,
+          name,
+          email: email.toLowerCase(),
+          upi_id: "",
+          avatar_data: "",
+          is_super_admin: isFirst,
+          active_team_id: ""
+        });
+        showFlash(isFirst ? "Account created! You are registered as SUPER ADMIN." : "Account created!", "success");
+      } catch (err) {
+        showFlash(err.message, "danger");
+      }
+    }
+
+    function handleLogout() {
+      auth.signOut();
+    }
+
+    // =========================================================================
+    // 4. HELPERS & ROLE LOGIC
+    // =========================================================================
+    function getUserTeams() {
+      if (!currentUser) return [];
+      return Object.entries(state.teams)
+        .filter(([, t]) => t.members && t.members[currentUser.uid])
+        .map(([id, t]) => ({ id, ...t }));
+    }
+
+    function getActiveTeam() {
+      if (!activeTeamId || !state.teams[activeTeamId]) return null;
+      return { id: activeTeamId, ...state.teams[activeTeamId] };
+    }
+
+    function isSuperAdmin() {
+      return Boolean(currentUserProfile?.is_super_admin);
+    }
+
+    function isCashier() {
+      const team = getActiveTeam();
+      if (!team || !currentUser) return isSuperAdmin();
+      const role = team.members?.[currentUser.uid]?.role;
+      return role === "cashier" || isSuperAdmin();
+    }
+
+    function buildRichUrn(userName, materialLabel, prefix = "RM") {
+      const safeName = (userName || "USER").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "USER";
+      const safeMat = (materialLabel || "ITEM").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "ITEM";
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+      const token = Math.random().toString(36).substring(2, 6).toUpperCase();
+      return `${prefix}-${safeName}-${ts}-${safeMat}-${token}`;
+    }
+
+    function extractUrn(remarks) {
+      const m = (remarks || "").match(/\[URN:\s*([A-Za-z0-9\-]+)\]/);
+      return m ? m[1] : "";
+    }
+
+    async function pushNotification(teamId, recipientUids, title, body, linkTab = "dashboard") {
+      const unique = [...new Set(recipientUids)].filter(uid => uid && uid !== currentUser.uid);
+      const updates = {};
+      unique.forEach(uid => {
+        const id = db.ref(`notifications/${uid}`).push().key;
+        updates[`notifications/${uid}/${id}`] = {
+          team_id: teamId,
+          title,
+          body,
+          link_tab: linkTab,
+          is_read: false,
+          created_at: Date.now()
+        };
+      });
+      if (Object.keys(updates).length) await db.ref().update(updates);
+    }
+
+    function showFlash(msg, type = "info") {
+      const box = document.getElementById("flashContainer");
+      box.innerHTML = `
+        <div class="alert alert-${type} alert-dismissible fade show rounded-3 small py-2 px-3 shadow-sm" role="alert">
+          ${escapeHtml(msg)}
+          <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+        </div>`;
+    }
+
+    function escapeHtml(str) {
+      const d = document.createElement("div");
+      d.textContent = str == null ? "" : String(str);
+      return d.innerHTML;
+    }
+
+    function formatDate(ts) {
+      if (!ts) return "";
+      const d = new Date(ts);
+      return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) +
+        ", " + d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function formatShortDate(ts) {
+      if (!ts) return "";
+      return new Date(ts).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    }
+
+    function renderAvatar(uid, sizeClass = "avatar-sm") {
+      const u = state.users[uid];
+      const name = u?.name || "U";
+      if (u?.avatar_data) {
+        return `<img src="${u.avatar_data}" alt="${escapeHtml(name)}" class="avatar-circle ${sizeClass} flex-shrink-0 border">`;
+      }
+      return `<span class="avatar-circle ${sizeClass} flex-shrink-0">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>`;
+    }
+
+    function compressImageToDataUrl(file, maxDim = 720, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION & ROUTING
+    // =========================================================================
+    function navigateTo(tab) {
+      const team = getActiveTeam();
+      if (!team && tab !== "profile") {
+        tab = "profile";
+      }
+      activeTab = tab;
+      document.querySelectorAll(".app-tab").forEach(el => el.classList.add("d-none"));
+      const target = document.getElementById(`tab-${tab}`);
+      if (target) target.classList.remove("d-none");
+
+      document.querySelectorAll("#bottomNav .nav-link").forEach(el => {
+        const isMatch = el.getAttribute("data-tab") === tab;
+        el.className = `nav-link text-center ${isMatch ? "active text-primary fw-bold" : "text-muted"}`;
+      });
+      renderCurrentView();
+    }
+
+    function closeModalAndNav(tab) {
+      const m = bootstrap.Modal.getInstance(document.getElementById("quickPlusMenuModal"));
+      if (m) m.hide();
+      navigateTo(tab);
+    }
+
+    function jumpToManualEntry() {
+      closeModalAndNav("dashboard");
+      setTimeout(() => {
+        document.getElementById("manualEntryCard")?.scrollIntoView({ behavior: "smooth" });
+      }, 150);
+    }
+
+    function renderCurrentView() {
+      if (!currentUser || !currentUserProfile) return;
+      const team = getActiveTeam();
+      document.getElementById("quickMenuTeamName").textContent = team ? team.name : "TEAM POOL";
+      document.getElementById("quickManualEntryTitle").textContent = isCashier() ? "Record Treasury Entry" : "Submit Bill / Deposit";
+
+      renderNotificationsModal();
+      if (activeTab === "dashboard") renderDashboard();
+      else if (activeTab === "my_transactions") renderMyTransactions();
+      else if (activeTab === "all_transactions") renderAllTransactions();
+      else if (activeTab === "profile") renderProfile();
+      else if (activeTab === "chat") renderChat();
+      else if (activeTab === "feed") renderFeed();
+    }
+
+    // =========================================================================
+    // 6. TEAM CREATE / SWITCH / INVITE / LEAVE / ROLES
+    // =========================================================================
+    async function handleCreateTeam(e) {
+      e.preventDefault();
+      const name = document.getElementById("newTeamNameInput").value.trim();
+      const city = document.getElementById("newTeamCityInput").value.trim();
+      if (!name) return;
+
+      const clean = name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "TEAM";
+      const inviteCode = `${clean}_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      const newTeamRef = db.ref("teams").push();
+      const teamId = newTeamRef.key;
+
+      await newTeamRef.set({
+        name,
+        city,
+        invite_code: inviteCode,
+        created_by: currentUser.uid,
+        created_at: Date.now(),
+        members: {
+          [currentUser.uid]: { role: "cashier", joined_at: Date.now() }
+        }
+      });
+      await db.ref(`users/${currentUser.uid}/active_team_id`).set(teamId);
+      bootstrap.Modal.getInstance(document.getElementById("createTeamModal"))?.hide();
+      e.target.reset();
+      showFlash(`Workspace '${name}' created! Share its invite link from Workspace.`, "success");
+      navigateTo("dashboard");
+    }
+
+    async function switchTeam(teamId) {
+      await db.ref(`users/${currentUser.uid}/active_team_id`).set(teamId);
+      showFlash("Switched workspace.", "info");
+    }
+
+    async function joinTeamByInviteCode(code) {
+      const teamsSnap = await db.ref("teams").once("value");
+      const allTeams = teamsSnap.val() || {};
+      const foundEntry = Object.entries(allTeams).find(([, t]) => t.invite_code === code.trim());
+      if (!foundEntry) {
+        showFlash("Invalid or expired team invite link.", "danger");
+        return;
+      }
+      const [teamId, team] = foundEntry;
+      if (!team.members || !team.members[currentUser.uid]) {
+        await db.ref(`teams/${teamId}/members/${currentUser.uid}`).set({
+          role: "member",
+          joined_at: Date.now()
+        });
+        const existingUids = Object.keys(team.members || {});
+        await pushNotification(teamId, existingUids, `New Member Joined • ${team.name}`, `${currentUserProfile.name} joined the workspace.`, "profile");
+      }
+      await db.ref(`users/${currentUser.uid}/active_team_id`).set(teamId);
+      showFlash(`Joined '${team.name}' via invite link!`, "success");
+    }
+
+    function openLeaveTeamModal(teamId, teamName) {
+      document.getElementById("leaveTeamIdInput").value = teamId;
+      document.getElementById("leaveTeamModalTitle").textContent = `Leave "${teamName}"`;
+      document.getElementById("leaveStep1").checked = false;
+      document.getElementById("leaveStep2").checked = false;
+      document.getElementById("leaveReasonInput").value = "";
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("leaveTeamModal")).show();
+    }
+
+    async function handleLeaveTeamSubmit(e) {
+      e.preventDefault();
+      const teamId = document.getElementById("leaveTeamIdInput").value;
+      const reason = document.getElementById("leaveReasonInput").value.trim();
+      const team = state.teams[teamId];
+      if (!team) return;
+
+      const membersObj = team.members || {};
+      const memberUids = Object.keys(membersObj);
+      const myRole = membersObj[currentUser.uid]?.role;
+
+      if (memberUids.length <= 1) {
+        await db.ref(`teams/${teamId}`).remove();
+        bootstrap.Modal.getInstance(document.getElementById("leaveTeamModal"))?.hide();
+        showFlash(`You left '${team.name}'.`, "info");
+        return;
+      }
+
+      if (myRole === "cashier") {
+        const otherCashiers = memberUids.filter(uid => uid !== currentUser.uid && membersObj[uid].role === "cashier");
+        if (otherCashiers.length === 0) {
+          showFlash("You are the only Cashier. Add a Co-Cashier or transfer the Cashier role first.", "warning");
+          return;
+        }
+        await db.ref(`teams/${teamId}/members/${currentUser.uid}`).remove();
+        bootstrap.Modal.getInstance(document.getElementById("leaveTeamModal"))?.hide();
+        showFlash(`You left '${team.name}'.`, "info");
+        return;
+      }
+
+      const reqRef = db.ref(`team_data/${teamId}/leave_requests`).push();
+      await reqRef.set({
+        user_id: currentUser.uid,
+        reason: reason || "Requested to leave team",
+        status: "pending",
+        created_at: Date.now()
+      });
+      const cashierUids = memberUids.filter(uid => membersObj[uid].role === "cashier");
+      await pushNotification(teamId, cashierUids, `Exit Request • ${team.name}`, `${currentUserProfile.name} requested to leave the team.`, "dashboard");
+      bootstrap.Modal.getInstance(document.getElementById("leaveTeamModal"))?.hide();
+      showFlash(`Exit request submitted for '${team.name}'. Awaiting Cashier approval.`, "info");
+    }
+
+    async function processLeaveRequest(reqId, action) {
+      const req = state.leaveRequests[reqId];
+      if (!req || !activeTeamId) return;
+      if (action === "approve") {
+        await db.ref(`team_data/${activeTeamId}/leave_requests/${reqId}/status`).set("approved");
+        await db.ref(`teams/${activeTeamId}/members/${req.user_id}`).remove();
+        showFlash("Approved exit request.", "success");
+      } else {
+        await db.ref(`team_data/${activeTeamId}/leave_requests/${reqId}/status`).set("rejected");
+        await pushNotification(activeTeamId, [req.user_id], "Exit Request Update", "Your request to leave the team was declined.", "profile");
+        showFlash("Rejected exit request.", "secondary");
+      }
+    }
+
+    async function manageCashierRole(targetUid, mode) {
+      if (!activeTeamId) return;
+      const team = getActiveTeam();
+      if (mode === "co_cashier") {
+        await db.ref(`teams/${activeTeamId}/members/${targetUid}/role`).set("cashier");
+        showFlash("Co-Cashier added.", "success");
+      } else if (mode === "transfer") {
+        await db.ref(`teams/${activeTeamId}/members/${currentUser.uid}/role`).set("member");
+        await db.ref(`teams/${activeTeamId}/members/${targetUid}/role`).set("cashier");
+        showFlash("Cashier role transferred.", "success");
+      } else if (mode === "remove_cashier") {
+        const cashiers = Object.values(team.members || {}).filter(m => m.role === "cashier");
+        if (cashiers.length <= 1) {
+          showFlash("At least one Cashier is required.", "warning");
+          return;
+        }
+        await db.ref(`teams/${activeTeamId}/members/${targetUid}/role`).set("member");
+        showFlash("Updated to regular Member.", "info");
+      }
+    }
+
+    // =========================================================================
+    // 7. RENDER DASHBOARD (OVERVIEW)
+    // =========================================================================
+    function renderDashboard() {
+      const team = getActiveTeam();
+      if (!team) return;
+
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+      const monthLabel = now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+
+      const allLedger = Object.entries(state.ledger).map(([id, e]) => ({ id, ...e }));
+      const priorEntries = allLedger.filter(e => (e.created_at || 0) < monthStart);
+      const carryForwardOpening = priorEntries.reduce((acc, e) => acc + (["opening", "credit"].includes(e.tx_type) ? Number(e.amount) : -Number(e.amount)), 0);
+
+      const monthEntries = allLedger.filter(e => (e.created_at || 0) >= monthStart);
+      const explicitOpening = monthEntries.filter(e => e.tx_type === "opening").reduce((s, e) => s + Number(e.amount), 0);
+      const monthCredits = monthEntries.filter(e => e.tx_type === "credit").reduce((s, e) => s + Number(e.amount), 0);
+      const monthExpenses = monthEntries.filter(e => e.tx_type === "debit").reduce((s, e) => s + Number(e.amount), 0);
+      const monthOpening = carryForwardOpening + explicitOpening;
+      const availableBalance = monthOpening + monthCredits - monthExpenses;
+
+      const categoryTotals = {};
+      EXPENSE_CATEGORIES.forEach(c => categoryTotals[c] = 0);
+      monthEntries.filter(e => e.tx_type === "debit").forEach(e => {
+        if (categoryTotals[e.category] !== undefined) categoryTotals[e.category] += Number(e.amount);
+        else categoryTotals["Others (Specify)"] += Number(e.amount);
+      });
+
+      const allClaimsList = Object.entries(state.claims)
+        .map(([id, c]) => ({ id, ...c }))
+        .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+
+      const monthBills = allClaimsList.filter(c => (c.created_at || 0) >= monthStart);
+      const pendingClaims = allClaimsList.filter(c => c.status === "pending");
+      const approvedUnpaid = allClaimsList.filter(c => c.status === "approved" && c.paid_status !== "paid");
+
+      const pendingCredits = pendingClaims.filter(c => c.category === "Monthly Deposit").reduce((s, c) => s + Number(c.amount), 0);
+      const pendingDebits = pendingClaims.filter(c => c.category !== "Monthly Deposit").reduce((s, c) => s + Number(c.amount), 0);
+      const pendingAmount = pendingCredits + pendingDebits;
+      const projectedBalance = availableBalance + pendingCredits - pendingDebits;
+
+      // Group pending by person
+      const mapByUser = {};
+      pendingClaims.forEach(c => {
+        const uid = c.user_id;
+        const isDep = c.category === "Monthly Deposit";
+        if (!mapByUser[uid]) {
+          mapByUser[uid] = {
+            user_id: uid,
+            user_name: state.users[uid]?.name || "Member",
+            total_amount: 0, credit_amount: 0, debit_amount: 0, count: 0, items: []
+          };
+        }
+        mapByUser[uid].total_amount += Number(c.amount);
+        if (isDep) mapByUser[uid].credit_amount += Number(c.amount);
+        else mapByUser[uid].debit_amount += Number(c.amount);
+        mapByUser[uid].count += 1;
+        mapByUser[uid].items.push({ ...c, is_deposit: isDep, date: formatDate(c.created_at) });
+      });
+      pendingByUserCache = Object.values(mapByUser).sort((a, b) => b.total_amount - a.total_amount);
+
+      const unreadCount = Object.values(state.notifications).filter(n => !n.is_read).length;
+      const pendingLeaves = Object.entries(state.leaveRequests)
+        .map(([id, lr]) => ({ id, ...lr }))
+        .filter(lr => lr.status === "pending");
+
+      const teamMemberUids = Object.keys(team.members || {});
+      const membersList = teamMemberUids.map(uid => state.users[uid]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+
+      const cashier = isCashier();
+      const superAdmin = isSuperAdmin();
+
+      document.getElementById("tab-dashboard").innerHTML = `
+        <!-- Header -->
+        <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+          <div class="min-w-0">
+            <div class="d-flex align-items-center gap-2">
+              <h5 class="fw-bold mb-0 text-truncate">${escapeHtml(team.name)}</h5>
+              ${team.city ? `<span class="badge bg-white text-secondary border rounded-pill">${escapeHtml(team.city)}</span>` : ""}
+            </div>
+            <small class="text-muted">Manage invite link &amp; roles in <a href="#" onclick="navigateTo('profile'); return false;" class="text-decoration-none fw-semibold">Workspace</a></small>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-white bg-white border rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#notificationsModal">
+              <i class="bi bi-bell-fill text-primary me-1"></i>Alerts
+              ${unreadCount > 0 ? `<span class="badge bg-danger rounded-pill ms-1">${unreadCount}</span>` : ""}
+            </button>
+            <button type="button" onclick="navigateTo('feed')" class="btn btn-sm btn-white bg-white border rounded-pill px-3 shadow-sm">
+              <i class="bi bi-collection-play text-primary me-1"></i>Feed
+            </button>
+            <button type="button" onclick="navigateTo('chat')" class="btn btn-sm btn-white bg-white border rounded-pill px-3 shadow-sm">
+              <i class="bi bi-chat-dots text-primary me-1"></i>Chat
+            </button>
+            <button type="button" onclick="navigateTo('all_transactions')" class="btn btn-sm btn-dark rounded-pill px-3 shadow-sm">
+              <i class="bi bi-journal-text me-1"></i>Ledger
+            </button>
+          </div>
+        </div>
+
+        <!-- Executive Treasury Card -->
+        <div class="hero-ledger-card p-4 mb-3">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="min-w-0">
+              <span class="text-uppercase small fw-semibold d-block" style="color: #94a3b8; letter-spacing: 0.06em;">
+                Available Balance • ${monthLabel}
+              </span>
+              <h1 class="fw-bold display-6 my-1 num-tabular text-white">₹${availableBalance.toFixed(2)}</h1>
+            </div>
+            <div class="text-end wallet-pill-box rounded-4 px-3 py-2 flex-shrink-0">
+              <div class="text-uppercase fw-semibold" style="font-size: 0.65rem; color: #7dd3fc; letter-spacing: 0.06em;">STANDALONE SYNC</div>
+              <div class="fw-bold small text-white mt-1"><i class="bi bi-check-circle-fill text-success me-1"></i>Live Cloud</div>
+              <div style="font-size: 0.65rem; color: #cbd5e1;">UPI + URN Trace</div>
+            </div>
+          </div>
+
+          <div class="row g-2 mt-3 pt-3 border-top border-secondary border-opacity-50 small">
+            <div class="col-4">
+              <div style="color: #cbd5e1; font-size: 0.68rem;">MONTH OPENING</div>
+              <div class="fw-semibold text-white num-tabular">₹${monthOpening.toFixed(2)}</div>
+              <div style="color: #94a3b8; font-size: 0.62rem;">Prev Bal: ₹${carryForwardOpening.toFixed(2)}</div>
+            </div>
+            <div class="col-4 text-center">
+              <div style="color: #cbd5e1; font-size: 0.68rem;">MONTH CREDITS</div>
+              <div class="fw-semibold text-info num-tabular">+₹${monthCredits.toFixed(2)}</div>
+            </div>
+            <div class="col-4 text-end">
+              <div style="color: #cbd5e1; font-size: 0.68rem;">MONTH EXPENSES</div>
+              <div class="fw-semibold text-warning num-tabular">-₹${monthExpenses.toFixed(2)}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Scan & Pay Action Bar -->
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+            <div>
+              <h6 class="fw-bold mb-0"><i class="bi bi-qr-code-scan text-primary me-1"></i>Scan &amp; Pay Shop QR</h6>
+              <small class="text-muted">Also available anytime under the <strong>+</strong> button below</small>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="openGlobalScanPayModal()">
+              <i class="bi bi-camera me-1"></i>Scan &amp; Pay QR
+            </button>
+          </div>
+        </div>
+
+        <!-- Tappable Pending Bills Card -->
+        <div class="card p-3 mb-3 border-warning border-opacity-50" role="button" onclick="openPendingByPersonModal()" style="cursor: pointer;">
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <div class="flex-grow-1 min-w-0">
+              <div class="text-uppercase small fw-semibold text-muted" style="font-size: 0.7rem; letter-spacing: 0.06em;">
+                <i class="bi bi-hourglass-split text-warning me-1"></i>Pending Bills (Sum Total)
+              </div>
+              <div class="fw-bold fs-4 text-warning num-tabular mt-1">₹${pendingAmount.toFixed(2)}</div>
+              <div class="text-muted" style="font-size: 0.74rem;">
+                Pending Credit: <span class="text-success fw-semibold num-tabular">+₹${pendingCredits.toFixed(2)}</span> •
+                Pending Debit: <span class="text-danger fw-semibold num-tabular">-₹${pendingDebits.toFixed(2)}</span>
+              </div>
+              <div class="text-primary fw-semibold mt-1" style="font-size: 0.72rem;">
+                ${pendingClaims.length} pending item(s) across ${pendingByUserCache.length} member(s) • Tap to view breakdown
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+              <div class="text-end bg-light border rounded-3 px-2 py-1 d-none d-sm-block">
+                <div class="text-muted" style="font-size: 0.62rem;">NET AFTER APPROVAL</div>
+                <div class="fw-bold small num-tabular ${projectedBalance >= 0 ? "text-success" : "text-danger"}">
+                  ₹${projectedBalance.toFixed(2)}
+                </div>
+              </div>
+              <span class="btn btn-sm btn-warning text-dark rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 34px; height: 34px;">
+                <i class="bi bi-chevron-right"></i>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cashier Approvals -->
+        ${cashier ? `
+          <div class="card p-3 mb-3 border-warning border-opacity-50">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="fw-bold mb-0"><i class="bi bi-shield-check text-warning me-1"></i>Pending Bill Approvals</h6>
+              <span class="badge bg-warning text-dark rounded-pill num-tabular">${pendingClaims.length} • ₹${pendingAmount.toFixed(2)}</span>
+            </div>
+            ${pendingClaims.length ? pendingClaims.map(c => {
+              const isDep = c.category === "Monthly Deposit";
+              const uName = state.users[c.user_id]?.name || "Member";
+              const memberUpi = c.member_upi || state.users[c.user_id]?.upi_id || "";
+              return `
+                <div class="border rounded-4 p-3 mb-2 bg-light">
+                  <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                    <div class="min-w-0">
+                      <div class="fw-bold small num-tabular">${escapeHtml(uName)} • ₹${Number(c.amount).toFixed(2)}</div>
+                      <div class="d-flex gap-1 flex-wrap my-1">
+                        <span class="badge ${isDep ? "bg-success" : "bg-danger"} rounded-pill">${isDep ? "CREDIT" : "DEBIT"}</span>
+                        <span class="badge bg-dark rounded-pill">${escapeHtml(c.category)}</span>
+                        ${c.urn ? `<span class="badge bg-primary rounded-pill">URN: ${escapeHtml(c.urn)}</span>` : ""}
+                        <span class="badge bg-white text-muted border rounded-pill">${formatShortDate(c.created_at)}</span>
+                      </div>
+                      <div class="small text-muted" style="word-break: break-word;">${escapeHtml(c.remarks)}</div>
+                    </div>
+                    <div class="d-flex gap-1 flex-shrink-0 flex-wrap">
+                      <button type="button" onclick="processClaim('${c.id}', 'approve')" class="btn btn-sm btn-success rounded-pill px-3">Approve</button>
+                      <button type="button" onclick="openCashierPayModal('${c.id}', '${escapeHtml(uName)}', '${Number(c.amount).toFixed(2)}', '${escapeHtml(c.category)}', '${escapeHtml(c.urn || "")}', '${escapeHtml(memberUpi)}', '${escapeHtml(c.vendor_vpa || "")}', '${escapeHtml(c.vendor_name || "")}', '${escapeHtml(c.remarks || "")}')" class="btn btn-sm btn-primary rounded-pill px-3">
+                        <i class="bi bi-wallet2 me-1"></i>Pay
+                      </button>
+                      <button type="button" onclick="processClaim('${c.id}', 'reject')" class="btn btn-sm btn-outline-danger rounded-pill px-2">Reject</button>
+                      ${superAdmin ? `<button type="button" onclick="deleteClaimAndLinked('${c.id}')" class="btn btn-sm btn-dark rounded-pill px-2"><i class="bi bi-trash"></i></button>` : ""}
+                    </div>
+                  </div>
+                </div>`;
+            }).join("") : `<p class="text-muted small mb-0">All caught up — no pending bills or deposits.</p>`}
+          </div>
+
+          ${approvedUnpaid.length ? `
+            <div class="card p-3 mb-3 border-primary border-opacity-50">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0"><i class="bi bi-cash-coin text-primary me-1"></i>Approved Bills Ready to Pay</h6>
+                <span class="badge bg-primary rounded-pill">${approvedUnpaid.length}</span>
+              </div>
+              ${approvedUnpaid.map(c => {
+                const uName = state.users[c.user_id]?.name || "Member";
+                const memberUpi = c.member_upi || state.users[c.user_id]?.upi_id || "";
+                return `
+                  <div class="border rounded-4 p-3 mb-2 bg-light d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                    <div class="min-w-0">
+                      <div class="fw-bold small num-tabular">${escapeHtml(uName)} • ₹${Number(c.amount).toFixed(2)} • ${escapeHtml(c.category)}</div>
+                      ${c.urn ? `<div class="small fw-semibold text-primary mt-1">URN: ${escapeHtml(c.urn)}</div>` : ""}
+                      <div class="small text-muted" style="word-break: break-word;">${escapeHtml(c.remarks)}</div>
+                    </div>
+                    <div class="d-flex gap-1 flex-shrink-0 flex-wrap">
+                      <button type="button" onclick="openCashierPayModal('${c.id}', '${escapeHtml(uName)}', '${Number(c.amount).toFixed(2)}', '${escapeHtml(c.category)}', '${escapeHtml(c.urn || "")}', '${escapeHtml(memberUpi)}', '${escapeHtml(c.vendor_vpa || "")}', '${escapeHtml(c.vendor_name || "")}', '${escapeHtml(c.remarks || "")}')" class="btn btn-sm btn-primary rounded-pill px-3">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Pay with URN
+                      </button>
+                      <button type="button" onclick="markClaimPaid('${c.id}')" class="btn btn-sm btn-success rounded-pill px-3">
+                        <i class="bi bi-check2 me-1"></i>Mark as Paid
+                      </button>
+                    </div>
+                  </div>`;
+              }).join("")}
+            </div>` : ""}
+
+          ${pendingLeaves.length ? `
+            <div class="card p-3 mb-3 border-danger border-opacity-50">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0 text-danger"><i class="bi bi-door-open me-1"></i>Pending Exit Requests</h6>
+                <span class="badge bg-danger rounded-pill">${pendingLeaves.length}</span>
+              </div>
+              ${pendingLeaves.map(lr => `
+                <div class="border rounded-4 p-3 mb-2 bg-light d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                  <div class="min-w-0">
+                    <div class="fw-bold small">${escapeHtml(state.users[lr.user_id]?.name || "Member")} requested to leave ${escapeHtml(team.name)}</div>
+                    <div class="small text-muted">${escapeHtml(lr.reason || "No reason specified")}</div>
+                  </div>
+                  <div class="d-flex gap-1">
+                    <button type="button" onclick="processLeaveRequest('${lr.id}', 'approve')" class="btn btn-sm btn-danger rounded-pill px-3">Approve Exit</button>
+                    <button type="button" onclick="processLeaveRequest('${lr.id}', 'reject')" class="btn btn-sm btn-outline-secondary rounded-pill px-2">Reject</button>
+                  </div>
+                </div>`).join("")}
+            </div>` : ""}
+        ` : ""}
+
+        <!-- Monthly Expense Matrix -->
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0">Monthly Expense Breakdown</h6>
+            <span class="small text-muted">${monthLabel}</span>
+          </div>
+          <div class="row g-2">
+            ${EXPENSE_CATEGORIES.map(cat => `
+              <div class="col-6 col-md-4">
+                <div class="p-2 px-3 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+                  <span class="text-muted" style="font-size: 0.74rem;">${escapeHtml(cat)}</span>
+                  <span class="fw-bold small num-tabular mt-1">₹${categoryTotals[cat].toFixed(2)}</span>
+                </div>
+              </div>`).join("")}
+          </div>
+        </div>
+
+        <!-- Cashier Direct Pool Entry OR Member Bill Submission -->
+        ${cashier ? `
+          <div class="card p-3 mb-3" id="manualEntryCard">
+            <h6 class="fw-bold mb-2">Record Treasury Transaction</h6>
+            <form onsubmit="handleCashierTransaction(event)" class="row g-2">
+              <div class="col-6">
+                <select id="cashierTxType" class="form-select form-select-sm" required>
+                  <option value="opening">Opening Adjustment (+)</option>
+                  <option value="credit">Credit (+ Add)</option>
+                  <option value="debit">Debit (- Expense)</option>
+                </select>
+              </div>
+              <div class="col-6">
+                <input type="number" step="0.01" id="cashierTxAmount" class="form-control form-control-sm num-tabular" placeholder="Amount (₹)" required>
+              </div>
+              <div class="col-6">
+                <select id="cashierTxCategory" class="form-select form-select-sm" onchange="toggleSpecifyInput(this, 'dashCashierSpecifyWrap')" required>
+                  ${CATEGORIES.map(cat => `<option value="${cat}">${cat}</option>`).join("")}
+                </select>
+              </div>
+              <div class="col-6">
+                <select id="cashierTxUser" class="form-select form-select-sm">
+                  <option value="">General Pool (All)</option>
+                  ${membersList.map(m => `<option value="${m.uid}">${escapeHtml(m.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="col-12 d-none" id="dashCashierSpecifyWrap">
+                <input type="text" id="cashierTxCustomCat" class="form-control form-control-sm" placeholder="Specify custom expense item">
+              </div>
+              <div class="col-12">
+                <input type="text" id="cashierTxRemarks" class="form-control form-control-sm" placeholder="Remarks / receipt reference" required>
+              </div>
+              <div class="col-12">
+                <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2">Post to Ledger</button>
+              </div>
+            </form>
+          </div>
+        ` : `
+          <div class="card p-3 mb-3" id="manualEntryCard">
+            <h6 class="fw-bold mb-1">Submit Bill or Monthly Deposit</h6>
+            <p class="small text-muted mb-2"><strong>Monthly Deposit</strong> posts as <strong>Credit</strong>; all other categories post as <strong>Debit</strong> upon Cashier approval.</p>
+            <form onsubmit="handleMemberClaimSubmit(event)" class="row g-2">
+              <div class="col-5">
+                <input type="number" step="0.01" id="memberClaimAmount" class="form-control form-control-sm num-tabular" placeholder="Amount (₹)" required>
+              </div>
+              <div class="col-7">
+                <select id="memberClaimCategory" class="form-select form-select-sm" onchange="toggleSpecifyInput(this, 'dashMemberSpecifyWrap')" required>
+                  ${CATEGORIES.map(cat => `<option value="${cat}">${cat} ${cat === "Monthly Deposit" ? "(Credit)" : "(Debit)"}</option>`).join("")}
+                </select>
+              </div>
+              <div class="col-12 d-none" id="dashMemberSpecifyWrap">
+                <input type="text" id="memberClaimCustomCat" class="form-control form-control-sm" placeholder="Specify custom expense item">
+              </div>
+              <div class="col-12">
+                <input type="text" id="memberClaimRemarks" class="form-control form-control-sm" placeholder="Remarks (details of bill or deposit)" required>
+              </div>
+              <div class="col-12">
+                <button type="submit" class="btn btn-success btn-sm w-100 rounded-pill py-2">Submit for Cashier Approval</button>
+              </div>
+            </form>
+          </div>
+        `}
+
+        <!-- All Bills Submitted in Current Month -->
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-1"></i>All Bills (${monthLabel})</h6>
+            <span class="badge bg-light text-dark border rounded-pill">${monthBills.length}</span>
+          </div>
+          ${monthBills.length ? monthBills.map(b => {
+            const isDep = b.category === "Monthly Deposit";
+            const uName = state.users[b.user_id]?.name || "Member";
+            const badgeCls = b.status === "approved" ? "bg-success" : (b.status === "pending" ? "bg-warning text-dark" : "bg-secondary");
+            return `
+              <div class="d-flex justify-content-between align-items-start py-2 border-bottom gap-2">
+                <div class="flex-grow-1 min-w-0">
+                  <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <span class="fw-semibold small text-break">${escapeHtml(uName)} • ${escapeHtml(b.category)}</span>
+                    <span class="badge ${badgeCls} rounded-pill" style="font-size: 0.62rem;">${b.status.toUpperCase()}</span>
+                    ${b.paid_status === "paid" ? `<span class="badge bg-info text-dark rounded-pill" style="font-size: 0.62rem;">PAID</span>` : ""}
+                  </div>
+                  <div class="text-muted mt-1" style="font-size: 0.74rem; word-break: break-word;">
+                    ${escapeHtml(b.remarks)} • ${formatShortDate(b.created_at)}
+                  </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0 pt-1">
+                  <div class="fw-bold small num-tabular text-end ${isDep ? "text-success" : "text-danger"}">
+                    ${isDep ? "+" : "-"}₹${Number(b.amount).toFixed(2)}
+                  </div>
+                  ${superAdmin ? `<button type="button" onclick="deleteClaimAndLinked('${b.id}')" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2"><i class="bi bi-trash"></i></button>` : ""}
+                </div>
+              </div>`;
+          }).join("") : `<p class="text-muted small mb-0">No bills submitted in ${monthLabel} yet.</p>`}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. LEDGER, CLAIMS, SCAN-PAY & APPROVAL ACTIONS
+    // =========================================================================
+    function formatCategoryRemarks(category, customSpec, remarks) {
+      const spec = (customSpec || "").trim();
+      const rem = (remarks || "").trim();
+      if (category === "Others (Specify)" && spec) {
+        return rem ? `[${spec}] ${rem}` : spec;
+      }
+      return rem;
+    }
+
+    async function handleCashierTransaction(e) {
+      e.preventDefault();
+      if (!activeTeamId) return;
+      const txType = document.getElementById("cashierTxType").value;
+      const amount = parseFloat(document.getElementById("cashierTxAmount").value || "0");
+      const category = document.getElementById("cashierTxCategory").value;
+      const customCat = document.getElementById("cashierTxCustomCat").value;
+      const targetUid = document.getElementById("cashierTxUser").value;
+      const remarks = formatCategoryRemarks(category, customCat, document.getElementById("cashierTxRemarks").value);
+
+      if (amount <= 0) return showFlash("Amount must be greater than 0.", "warning");
+      const now = Date.now();
+      const actorUid = targetUid || currentUser.uid;
+
+      await db.ref(`team_data/${activeTeamId}/ledger`).push().set({
+        tx_type: txType,
+        amount,
+        category,
+        remarks,
+        user_id: actorUid,
+        created_at: now
+      });
+
+      if (targetUid) {
+        const pType = ["opening", "credit"].includes(txType) ? "credit" : "debit";
+        await db.ref(`team_data/${activeTeamId}/personal_tx/${targetUid}`).push().set({
+          tx_type: pType,
+          amount,
+          category,
+          remarks: `[Cashier Entry] ${remarks}`,
+          created_at: now
+        });
+      }
+
+      const team = getActiveTeam();
+      await pushNotification(activeTeamId, Object.keys(team.members || {}), `New Ledger Entry • ${team.name}`, `${txType.toUpperCase()}: ₹${amount.toFixed(2)} (${category}) — ${remarks}`, "all_transactions");
+      e.target.reset();
+      showFlash("Ledger entry recorded successfully.", "success");
+    }
+
+    async function handleMemberClaimSubmit(e) {
+      e.preventDefault();
+      if (!activeTeamId) return;
+      const amount = parseFloat(document.getElementById("memberClaimAmount").value || "0");
+      const category = document.getElementById("memberClaimCategory").value;
+      const customCat = document.getElementById("memberClaimCustomCat").value;
+      const remarks = formatCategoryRemarks(category, customCat, document.getElementById("memberClaimRemarks").value);
+      if (amount <= 0) return showFlash("Amount must be greater than 0.", "warning");
+
+      const urn = buildRichUrn(currentUserProfile.name, category, "CLM");
+      const formattedRemarks = `[URN: ${urn}] ${remarks || category}`;
+      await db.ref(`team_data/${activeTeamId}/claims`).push().set({
+        user_id: currentUser.uid,
+        amount,
+        category,
+        remarks: formattedRemarks,
+        member_upi: currentUserProfile.upi_id || "",
+        urn,
+        status: "pending",
+        paid_status: "unpaid",
+        created_at: Date.now()
+      });
+
+      const team = getActiveTeam();
+      const cashierUids = Object.entries(team.members || {}).filter(([, m]) => m.role === "cashier").map(([uid]) => uid);
+      await pushNotification(activeTeamId, cashierUids, `New Bill Claim (${urn}) • ${team.name}`, `${currentUserProfile.name} submitted ₹${amount.toFixed(2)} for ${category}.`, "dashboard");
+      e.target.reset();
+      showFlash(`Submitted to Cashier for approval • URN: ${urn}`, "info");
+    }
+
+    async function processClaim(claimId, action) {
+      const claim = state.claims[claimId];
+      if (!claim || claim.status !== "pending" || !activeTeamId) return;
+      const team = getActiveTeam();
+      const uName = state.users[claim.user_id]?.name || "Member";
+      const urn = claim.urn || extractUrn(claim.remarks) || buildRichUrn(uName, claim.category, "CLM");
+      const now = Date.now();
+
+      if (action === "approve") {
+        const isDep = claim.category === "Monthly Deposit";
+        const ledgerType = isDep ? "credit" : "debit";
+        await db.ref(`team_data/${activeTeamId}/claims/${claimId}`).update({ status: "approved", urn });
+        await db.ref(`team_data/${activeTeamId}/ledger`).push().set({
+          tx_type: ledgerType,
+          amount: Number(claim.amount),
+          category: claim.category,
+          remarks: `[URN: ${urn}] Approved (${ledgerType.toUpperCase()}) [${uName}]: ${claim.remarks}`,
+          user_id: claim.user_id,
+          urn,
+          created_at: now
+        });
+        await db.ref(`team_data/${activeTeamId}/personal_tx/${claim.user_id}`).push().set({
+          tx_type: ledgerType,
+          amount: Number(claim.amount),
+          category: claim.category,
+          remarks: `[URN: ${urn}] Approved (${ledgerType.toUpperCase()}): ${claim.remarks}`,
+          urn,
+          created_at: now
+        });
+        await pushNotification(activeTeamId, [claim.user_id], `Bill Approved • ${team.name}`, `Your ₹${Number(claim.amount).toFixed(2)} (${claim.category}) was approved • URN: ${urn}`, "my_transactions");
+        showFlash(`Approved ₹${Number(claim.amount).toFixed(2)} • URN: ${urn}.`, "success");
+      } else {
+        await db.ref(`team_data/${activeTeamId}/claims/${claimId}/status`).set("rejected");
+        await pushNotification(activeTeamId, [claim.user_id], `Bill Rejected • ${team.name}`, `Your ₹${Number(claim.amount).toFixed(2)} (${claim.category}) claim was rejected.`, "dashboard");
+        showFlash("Bill claim rejected.", "secondary");
+      }
+    }
+
+    function openCashierPayModal(claimId, userName, amountStr, category, urn, memberUpi, vendorVpa, vendorName, remarks) {
+      activeCashierPay = { claimId, amount: amountStr, urn: urn || `CLM-${claimId}`, memberName: userName || "Member" };
+      document.getElementById("cashierPayClaimId").value = claimId;
+      document.getElementById("cashierPaySubtitle").textContent = `Pay ${userName} • ${category}`;
+      document.getElementById("cashierPayAmountText").textContent = `₹${amountStr}`;
+      document.getElementById("cashierPayUrnText").textContent = activeCashierPay.urn;
+      const shopCtx = vendorVpa ? ` • Merchant QR paid earlier: ${vendorName} (${vendorVpa})` : "";
+      document.getElementById("cashierPayDetailsText").textContent = remarks + shopCtx;
+      document.getElementById("cashierPayeeUpiInput").value = memberUpi || "";
+      updateCashierUpiLink();
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("cashierPayModal")).show();
+    }
+
+    function updateCashierUpiLink() {
+      const vpa = document.getElementById("cashierPayeeUpiInput").value.trim();
+      const pn = encodeURIComponent(activeCashierPay.memberName);
+      const tn = encodeURIComponent(activeCashierPay.urn);
+      const am = encodeURIComponent(activeCashierPay.amount);
+      document.getElementById("cashierOpenUpiAppBtn").href = vpa
+        ? `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`
+        : `upi://pay?pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
+    }
+
+    async function handleCashierPaySubmit(e) {
+      e.preventDefault();
+      const claimId = document.getElementById("cashierPayClaimId").value;
+      const method = document.getElementById("cashierPaymentMethodSelect").value;
+      const payeeUpi = document.getElementById("cashierPayeeUpiInput").value.trim();
+      await settleClaimAsPaid(claimId, method, payeeUpi);
+      bootstrap.Modal.getInstance(document.getElementById("cashierPayModal"))?.hide();
+    }
+
+    async function markClaimPaid(claimId) {
+      await settleClaimAsPaid(claimId, "Direct Settlement", "");
+    }
+
+    async function settleClaimAsPaid(claimId, method, payeeUpi) {
+      const claim = state.claims[claimId];
+      if (!claim || !activeTeamId) return;
+      const team = getActiveTeam();
+      const uName = state.users[claim.user_id]?.name || "Member";
+      const urn = claim.urn || extractUrn(claim.remarks) || buildRichUrn(uName, claim.category, "CSH");
+      const now = Date.now();
+
+      if (claim.status !== "approved") {
+        const isDep = claim.category === "Monthly Deposit";
+        const ledgerType = isDep ? "credit" : "debit";
+        await db.ref(`team_data/${activeTeamId}/ledger`).push().set({
+          tx_type: ledgerType,
+          amount: Number(claim.amount),
+          category: claim.category,
+          remarks: `[URN: ${urn}] Approved & Paid (${method}) [${uName}]: ${claim.remarks}`,
+          user_id: claim.user_id,
+          urn,
+          created_at: now
+        });
+        await db.ref(`team_data/${activeTeamId}/personal_tx/${claim.user_id}`).push().set({
+          tx_type: ledgerType,
+          amount: Number(claim.amount),
+          category: claim.category,
+          remarks: `[URN: ${urn}] Paid via ${method}: ${claim.remarks}`,
+          urn,
+          created_at: now
+        });
+      }
+
+      await db.ref(`team_data/${activeTeamId}/claims/${claimId}`).update({
+        status: "approved",
+        paid_status: "paid",
+        urn,
+        member_upi: payeeUpi || claim.member_upi || ""
+      });
+      await pushNotification(activeTeamId, [claim.user_id], `Bill Approved & Paid • ${team.name}`, `₹${Number(claim.amount).toFixed(2)} (${claim.category}) settled via ${method} • URN: ${urn}`, "my_transactions");
+      showFlash(`Bill approved & recorded as paid via ${method} • URN: ${urn}`, "success");
+    }
+
+    async function deleteClaimAndLinked(claimId) {
+      if (!confirm("Delete this bill and remove linked ledger entries?")) return;
+      const claim = state.claims[claimId];
+      if (!claim || !activeTeamId) return;
+      const urn = claim.urn || extractUrn(claim.remarks);
+      if (urn) {
+        Object.entries(state.ledger).forEach(([lid, e]) => {
+          if ((e.remarks || "").includes(urn) || e.urn === urn) {
+            db.ref(`team_data/${activeTeamId}/ledger/${lid}`).remove();
+          }
+        });
+        Object.entries(state.personalTx[claim.user_id] || {}).forEach(([pid, p]) => {
+          if ((p.remarks || "").includes(urn) || p.urn === urn) {
+            db.ref(`team_data/${activeTeamId}/personal_tx/${claim.user_id}/${pid}`).remove();
+          }
+        });
+      }
+      await db.ref(`team_data/${activeTeamId}/claims/${claimId}`).remove();
+      showFlash("Bill and linked entries deleted.", "info");
+    }
+
+    async function deleteLedgerEntry(entryId) {
+      if (!confirm("Delete this ledger entry?")) return;
+      await db.ref(`team_data/${activeTeamId}/ledger/${entryId}`).remove();
+      showFlash("Ledger entry deleted.", "info");
+    }
+
+    // Pending Bills Nested Modals
+    function openPendingByPersonModal() {
+      const totalCred = pendingByUserCache.reduce((s, p) => s + p.credit_amount, 0);
+      const totalDeb = pendingByUserCache.reduce((s, p) => s + p.debit_amount, 0);
+      const totalSum = totalCred + totalDeb;
+
+      document.getElementById("pendingByPersonBody").innerHTML = pendingByUserCache.length
+        ? pendingByUserCache.map(p => `
+            <button type="button" class="w-100 text-start border rounded-4 p-3 mb-2 bg-light d-flex justify-content-between align-items-center gap-2 btn btn-light" onclick="openPersonPendingModal('${p.user_id}')">
+              <div class="d-flex align-items-center gap-2 min-w-0">
+                ${renderAvatar(p.user_id, "avatar-sm")}
+                <div class="min-w-0">
+                  <div class="fw-bold small text-dark text-truncate">${escapeHtml(p.user_name)}</div>
+                  <div class="text-muted" style="font-size: 0.7rem;">
+                    ${p.count} item(s) • <span class="text-success num-tabular">+₹${p.credit_amount.toFixed(2)}</span> / <span class="text-danger num-tabular">-₹${p.debit_amount.toFixed(2)}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <span class="fw-bold small text-warning num-tabular">₹${p.total_amount.toFixed(2)}</span>
+                <i class="bi bi-chevron-right text-muted small"></i>
+              </div>
+            </button>`).join("")
+        : `<div class="text-center text-muted small py-4">No pending bills right now.</div>`;
+
+      document.getElementById("pendingByPersonFooter").innerHTML = `
+        <div class="d-flex justify-content-between align-items-center small"><span class="text-muted">Pending Credit Total</span><span class="fw-semibold text-success num-tabular">+₹${totalCred.toFixed(2)}</span></div>
+        <div class="d-flex justify-content-between align-items-center small"><span class="text-muted">Pending Debit Total</span><span class="fw-semibold text-danger num-tabular">-₹${totalDeb.toFixed(2)}</span></div>
+        <div class="d-flex justify-content-between align-items-center pt-1 border-top"><span class="fw-bold small text-uppercase text-muted">Sum Total</span><span class="fw-bold fs-5 text-warning num-tabular">₹${totalSum.toFixed(2)}</span></div>`;
+
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("pendingByPersonModal")).show();
+    }
+
+    function openPersonPendingModal(uid) {
+      const person = pendingByUserCache.find(p => p.user_id === uid);
+      if (!person) return;
+      document.getElementById("personPendingModalTitle").textContent = `${person.user_name}'s Pending Bills`;
+      document.getElementById("personPendingModalSubtitle").textContent = `${person.count} pending transaction(s)`;
+      document.getElementById("personPendingModalCredit").textContent = `+₹${person.credit_amount.toFixed(2)}`;
+      document.getElementById("personPendingModalDebit").textContent = `-₹${person.debit_amount.toFixed(2)}`;
+      document.getElementById("personPendingModalTotal").textContent = `₹${person.total_amount.toFixed(2)}`;
+      document.getElementById("personPendingTransactionsList").innerHTML = person.items.map(item => `
+        <div class="border rounded-4 p-3 mb-2 bg-light d-flex justify-content-between align-items-start gap-2">
+          <div class="flex-grow-1 min-w-0">
+            <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
+              <span class="badge ${item.is_deposit ? "bg-success" : "bg-danger"} rounded-pill" style="font-size: 0.62rem;">${item.is_deposit ? "CREDIT" : "DEBIT"}</span>
+              <span class="fw-bold small text-dark">${escapeHtml(item.category)}</span>
+            </div>
+            <div class="small text-secondary">${escapeHtml(item.remarks)}</div>
+            <div class="text-muted mt-1" style="font-size: 0.68rem;">${escapeHtml(item.date)}</div>
+          </div>
+          <div class="fw-bold small num-tabular text-end flex-shrink-0 ${item.is_deposit ? "text-success" : "text-danger"}">
+            ${item.is_deposit ? "+" : "-"}₹${Number(item.amount).toFixed(2)}
+          </div>
+        </div>`).join("");
+
+      bootstrap.Modal.getInstance(document.getElementById("pendingByPersonModal"))?.hide();
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("personPendingDetailsModal")).show();
+    }
+
+    function backToPendingByPersonModal() {
+      bootstrap.Modal.getInstance(document.getElementById("personPendingDetailsModal"))?.hide();
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("pendingByPersonModal")).show();
+    }
+
+    // Scan & Pay QR
+    function openGlobalScanPayModal() {
+      bootstrap.Modal.getInstance(document.getElementById("quickPlusMenuModal"))?.hide();
+      document.getElementById("scanPayResultBox").classList.add("d-none");
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("scanVendorQrModal")).show();
+      setTimeout(() => startVendorQrScanner(), 350);
+    }
+
+    function startVendorQrScanner() {
+      if (!window.Html5Qrcode || !document.getElementById("qr-reader")) return;
+      if (!globalHtml5QrInstance) globalHtml5QrInstance = new Html5Qrcode("qr-reader");
+      if (globalHtml5QrInstance.isScanning) return;
+
+      globalHtml5QrInstance.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: 220 },
+        (decodedText) => {
+          if (decodedText.toLowerCase().startsWith("upi://pay")) {
+            try {
+              const url = new URL(decodedText);
+              const pa = url.searchParams.get("pa");
+              const pn = url.searchParams.get("pn");
+              const am = url.searchParams.get("am");
+              if (pa) document.getElementById("vendorVpaInput").value = pa;
+              if (pn) document.getElementById("vendorNameInput").value = decodeURIComponent(pn);
+              if (am) document.getElementById("vendorAmountInput").value = am;
+            } catch (e) {}
+          }
+          stopVendorQrScanner();
+        },
+        () => {}
+      ).catch(() => {});
+    }
+
+    function stopVendorQrScanner() {
+      if (globalHtml5QrInstance && globalHtml5QrInstance.isScanning) {
+        globalHtml5QrInstance.stop().catch(() => {});
+      }
+    }
+
+    async function handleScanPaySubmit(e) {
+      e.preventDefault();
+      if (!activeTeamId) return;
+      const vendorVpa = document.getElementById("vendorVpaInput").value.trim();
+      const vendorName = document.getElementById("vendorNameInput").value.trim() || "Shop Vendor";
+      const material = document.getElementById("vendorMaterialInput").value.trim();
+      const category = document.getElementById("vendorCategoryInput").value;
+      const customCat = document.getElementById("vendorCustomCatInput").value;
+      const amount = parseFloat(document.getElementById("vendorAmountInput").value || "0");
+      const optMsg = document.getElementById("vendorRemarksInput").value.trim();
+
+      if (!vendorVpa.includes("@") || amount <= 0 || !material) {
+        showFlash("Enter a valid UPI ID, material, and amount.", "warning");
+        return;
+      }
+
+      const urn = buildRichUrn(currentUserProfile.name, material, "RM");
+      const parts = [`Material: ${material}`, `Shop: ${vendorName} (${vendorVpa})`];
+      if (optMsg) parts.push(`Msg: ${optMsg}`);
+      if (category === "Others (Specify)" && customCat.trim()) parts.unshift(`[${customCat.trim()}]`);
+      const fullRemarks = `[URN: ${urn}] ` + parts.join(" • ");
+
+      await db.ref(`team_data/${activeTeamId}/claims`).push().set({
+        user_id: currentUser.uid,
+        amount,
+        category,
+        remarks: fullRemarks,
+        member_upi: currentUserProfile.upi_id || "",
+        vendor_vpa: vendorVpa,
+        vendor_name: vendorName,
+        urn,
+        status: "pending",
+        paid_status: "unpaid",
+        created_at: Date.now()
+      });
+
+      const team = getActiveTeam();
+      const cashierUids = Object.entries(team.members || {}).filter(([, m]) => m.role === "cashier").map(([uid]) => uid);
+      await pushNotification(activeTeamId, cashierUids, `Auto-Bill (${urn}) • ${team.name}`, `${currentUserProfile.name} paying ₹${amount.toFixed(2)} for ${material} at ${vendorName}.`, "dashboard");
+
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(vendorVpa)}&pn=${encodeURIComponent(vendorName)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(urn)}`;
+      const resultBox = document.getElementById("scanPayResultBox");
+      resultBox.className = "alert alert-success small py-2 px-3 rounded-3 mb-2";
+      resultBox.innerHTML = `
+        <div class="fw-bold">URN: ${urn}</div>
+        <div>Bill auto-submitted for Cashier approval. Opening your phone's UPI app...</div>
+        <div class="mt-2 d-flex gap-2">
+          <a href="${upiUrl}" class="btn btn-sm btn-dark rounded-pill px-3">Open UPI App</a>
+          <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" data-bs-dismiss="modal">Done</button>
+        </div>`;
+      resultBox.classList.remove("d-none");
+      window.location.href = upiUrl;
+    }
+
+    // =========================================================================
+    // 9. RENDER MY TRANSACTIONS (INDIVIDUAL LEDGER)
+    // =========================================================================
+    function renderMyTransactions() {
+      const team = getActiveTeam();
+      if (!team) return;
+      const cashier = isCashier();
+      const memberUids = Object.keys(team.members || {});
+      if (!selectedLedgerUserId || !memberUids.includes(selectedLedgerUserId)) {
+        selectedLedgerUserId = currentUser.uid;
+      }
+
+      const viewedUser = state.users[selectedLedgerUserId] || currentUserProfile;
+      const rawTxs = state.personalTx[selectedLedgerUserId] || {};
+      const txs = Object.entries(rawTxs)
+        .map(([id, t]) => ({ id, ...t }))
+        .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+
+      const balance = txs.reduce((acc, t) => acc + (t.tx_type === "credit" ? Number(t.amount) : -Number(t.amount)), 0);
+
+      document.getElementById("tab-my_transactions").innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+          <div>
+            <h5 class="fw-bold mb-0">${escapeHtml(viewedUser.name)}'s Ledger</h5>
+            <small class="text-muted">Individual credits, approved bills &amp; personal balance</small>
+          </div>
+          ${cashier ? `
+            <select class="form-select form-select-sm rounded-pill w-auto" onchange="selectedLedgerUserId=this.value; renderMyTransactions();">
+              ${memberUids.map(uid => `<option value="${uid}" ${uid === selectedLedgerUserId ? "selected" : ""}>${escapeHtml(state.users[uid]?.name || uid)}</option>`).join("")}
+            </select>` : ""}
+        </div>
+
+        <div class="hero-ledger-card p-4 mb-3">
+          <div class="small text-uppercase fw-semibold" style="color: #94a3b8; letter-spacing: 0.08em;">Individual Net Balance</div>
+          <h2 class="fw-bold my-1 num-tabular ${balance >= 0 ? "text-info" : "text-warning"}">₹${balance.toFixed(2)}</h2>
+          <div class="small" style="color: #94a3b8;">Total individual entries: ${txs.length}</div>
+        </div>
+
+        <div class="card p-3">
+          <h6 class="fw-bold mb-2">Individual Transaction History</h6>
+          ${txs.length ? txs.map(tx => `
+            <div class="d-flex justify-content-between align-items-center py-2 border-bottom gap-2">
+              <div class="min-w-0">
+                <div class="fw-semibold small text-truncate">${escapeHtml(tx.category)}</div>
+                <div class="text-muted text-truncate" style="font-size: 0.75rem;">${escapeHtml(tx.remarks || "—")}</div>
+                <div class="text-muted" style="font-size: 0.7rem;">${formatDate(tx.created_at)}</div>
+              </div>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <span class="fw-bold small num-tabular ${tx.tx_type === "credit" ? "text-success" : "text-danger"}">
+                  ${tx.tx_type === "credit" ? "+" : "-"}₹${Number(tx.amount).toFixed(2)}
+                </span>
+                ${(selectedLedgerUserId === currentUser.uid || isSuperAdmin()) ? `
+                  <button type="button" onclick="deletePersonalTx('${selectedLedgerUserId}', '${tx.id}')" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2">
+                    <i class="bi bi-trash"></i>
+                  </button>` : ""}
+              </div>
+            </div>`).join("") : `<p class="text-muted small mb-0">No individual transactions recorded yet.</p>`}
+        </div>`;
+    }
+
+    async function deletePersonalTx(uid, txId) {
+      if (!confirm("Delete this individual transaction?")) return;
+      await db.ref(`team_data/${activeTeamId}/personal_tx/${uid}/${txId}`).remove();
+      showFlash("Individual transaction deleted.", "info");
+    }
+
+    // =========================================================================
+    // 10. RENDER ALL TRANSACTIONS
+    // =========================================================================
+    let allTxFilters = { person: "", category: "", month: "", urn: "" };
+
+    function renderAllTransactions() {
+      const team = getActiveTeam();
+      if (!team) return;
+      const memberUids = Object.keys(team.members || {});
+      let entries = Object.entries(state.ledger)
+        .map(([id, e]) => ({ id, ...e }))
+        .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+
+      if (allTxFilters.person) entries = entries.filter(e => e.user_id === allTxFilters.person);
+      if (allTxFilters.category) entries = entries.filter(e => e.category === allTxFilters.category);
+      if (allTxFilters.month) {
+        entries = entries.filter(e => {
+          const d = new Date(e.created_at || 0);
+          const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+          return ym === allTxFilters.month;
+        });
+      }
+      if (allTxFilters.urn) {
+        entries = entries.filter(e => (e.remarks || "").toLowerCase().includes(allTxFilters.urn.toLowerCase()));
+      }
+
+      const totalInflow = entries.filter(e => ["opening", "credit"].includes(e.tx_type)).reduce((s, e) => s + Number(e.amount), 0);
+      const totalOutflow = entries.filter(e => e.tx_type === "debit").reduce((s, e) => s + Number(e.amount), 0);
+
+      document.getElementById("tab-all_transactions").innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+          <div>
+            <h5 class="fw-bold mb-0">All Transactions (Since Registration)</h5>
+            <small class="text-muted">Complete historical pool ledger for ${escapeHtml(team.name)}</small>
+          </div>
+          <span class="badge bg-dark rounded-pill px-3 py-2">${entries.length} entries</span>
+        </div>
+
+        <div class="card p-3 mb-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-6 col-sm-3">
+              <label class="form-label small text-muted mb-1">Member</label>
+              <select class="form-select form-select-sm" onchange="allTxFilters.person=this.value; renderAllTransactions();">
+                <option value="">All Members</option>
+                ${memberUids.map(uid => `<option value="${uid}" ${allTxFilters.person === uid ? "selected" : ""}>${escapeHtml(state.users[uid]?.name || uid)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small text-muted mb-1">Category</label>
+              <select class="form-select form-select-sm" onchange="allTxFilters.category=this.value; renderAllTransactions();">
+                <option value="">All Categories</option>
+                ${CATEGORIES.map(c => `<option value="${c}" ${allTxFilters.category === c ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small text-muted mb-1">Month</label>
+              <input type="month" value="${allTxFilters.month}" class="form-control form-control-sm" onchange="allTxFilters.month=this.value; renderAllTransactions();">
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small text-muted mb-1">Search URN</label>
+              <div class="d-flex gap-1">
+                <input type="text" value="${escapeHtml(allTxFilters.urn)}" placeholder="RM-..." class="form-control form-control-sm" oninput="allTxFilters.urn=this.value; renderAllTransactions();">
+                ${(allTxFilters.person || allTxFilters.category || allTxFilters.month || allTxFilters.urn)
+                  ? `<button type="button" class="btn btn-outline-secondary btn-sm rounded-pill" onclick="allTxFilters={person:'',category:'',month:'',urn:''}; renderAllTransactions();">✕</button>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <div class="card p-3">
+              <div class="small text-muted">Total Credits / Opening</div>
+              <div class="fw-bold text-success num-tabular">+₹${totalInflow.toFixed(2)}</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="card p-3">
+              <div class="small text-muted">Total Expenses (Debits)</div>
+              <div class="fw-bold text-danger num-tabular">-₹${totalOutflow.toFixed(2)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card p-3">
+          ${entries.length ? entries.map(e => {
+            const isIn = ["opening", "credit"].includes(e.tx_type);
+            const uName = state.users[e.user_id]?.name || "";
+            return `
+              <div class="d-flex justify-content-between align-items-start py-2 border-bottom gap-2">
+                <div class="min-w-0">
+                  <div class="d-flex align-items-center gap-1 flex-wrap">
+                    <span class="badge ${isIn ? "bg-success" : "bg-danger"} rounded-pill" style="font-size: 0.64rem;">${e.tx_type.toUpperCase()}</span>
+                    <span class="fw-bold small">${escapeHtml(e.category)}</span>
+                    ${uName ? `<span class="text-muted small">• ${escapeHtml(uName)}</span>` : ""}
+                  </div>
+                  <div class="text-muted small" style="word-break: break-word;">${escapeHtml(e.remarks || "—")}</div>
+                  <div class="text-muted" style="font-size: 0.7rem;">${formatDate(e.created_at)}</div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                  <span class="fw-bold small num-tabular ${isIn ? "text-success" : "text-danger"}">
+                    ${isIn ? "+" : "-"}₹${Number(e.amount).toFixed(2)}
+                  </span>
+                  ${isSuperAdmin() ? `<button type="button" onclick="deleteLedgerEntry('${e.id}')" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2"><i class="bi bi-trash"></i></button>` : ""}
+                </div>
+              </div>`;
+          }).join("") : `<p class="text-muted small mb-0">No transactions recorded yet.</p>`}
+        </div>`;
+    }
+
+    // =========================================================================
+    // 11. RENDER TEAM CHAT
+    // =========================================================================
+    function renderChat() {
+      const team = getActiveTeam();
+      if (!team) return;
+      const msgs = Object.entries(state.chat)
+        .map(([id, m]) => ({ id, ...m }))
+        .sort((a, b) => (a.created_at || 0) - (b.created_at || 0))
+        .slice(-150);
+
+      document.getElementById("tab-chat").innerHTML = `
+        <div class="chat-page-wrap">
+          <div class="card chat-messages-card p-3 mb-2">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2 gap-2 flex-shrink-0">
+              <h6 class="fw-bold mb-0 text-truncate"><i class="bi bi-chat-left-text me-1 text-primary"></i>${escapeHtml(team.name)} Chat</h6>
+              <span class="small text-muted flex-shrink-0">Team Only</span>
+            </div>
+            <div id="chatBox" class="pe-1">
+              ${msgs.length ? msgs.map(m => {
+                const isMine = m.user_id === currentUser.uid;
+                const uName = state.users[m.user_id]?.name || "Member";
+                return `
+                  <div class="d-flex align-items-end gap-2 mb-2 ${isMine ? "justify-content-end" : "justify-content-start"}">
+                    ${!isMine ? renderAvatar(m.user_id, "avatar-sm feed-avatar") : ""}
+                    <div class="p-2 px-3 rounded-4 min-w-0 ${isMine ? "bg-primary text-white" : "bg-light border text-dark"}" style="max-width: 78%; word-break: break-word;">
+                      ${!isMine ? `<div class="small fw-bold">${escapeHtml(uName)}</div>` : ""}
+                      ${m.image_data ? `<div class="mb-1"><img src="${m.image_data}" class="rounded-3 border" style="display: block; max-width: 100%; max-height: 220px; object-fit: cover;"></div>` : ""}
+                      ${m.message ? `<div class="small" style="white-space: pre-line;">${escapeHtml(m.message)}</div>` : ""}
+                      <div class="text-end mt-1 ${isMine ? "text-white-50" : "text-muted"}" style="font-size: 0.68rem;">${formatDate(m.created_at)}</div>
+                    </div>
+                    ${isMine ? renderAvatar(m.user_id, "avatar-sm feed-avatar") : ""}
+                  </div>`;
+              }).join("") : `<p class="text-muted small text-center mt-4">No messages in this team yet.</p>`}
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-composer-fixed">
+          <div class="chat-composer-inner">
+            <div class="card p-2 px-3 shadow-sm border">
+              <form onsubmit="handleChatSubmit(event)" class="m-0">
+                <div id="chatImagePreviewWrap" class="mb-2 ${chatPendingImageDataUrl ? "d-inline-block" : "d-none"} position-relative">
+                  <img id="chatImagePreview" src="${chatPendingImageDataUrl || ""}" class="rounded-3 border" style="max-height: 110px; max-width: 100%; object-fit: cover;">
+                  <button type="button" class="btn btn-sm btn-dark rounded-circle position-absolute top-0 end-0 m-1 d-inline-flex align-items-center justify-content-center" style="width: 22px; height: 22px; padding: 0;" onclick="clearChatImage()">
+                    <i class="bi bi-x"></i>
+                  </button>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <label class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0 mb-0" style="width: 38px; height: 38px; cursor: pointer;">
+                    <i class="bi bi-image fs-6"></i>
+                    <input type="file" id="chatImageInput" accept="image/*" class="d-none" onchange="previewChatImage(this)">
+                  </label>
+                  <input type="text" id="chatMessageInput" class="form-control rounded-pill min-w-0" placeholder="Message ${escapeHtml(team.name)}...">
+                  <button type="submit" class="btn btn-primary rounded-pill px-3 flex-shrink-0">Send</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>`;
+
+      const box = document.getElementById("chatBox");
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+
+    async function previewChatImage(input) {
+      if (input.files && input.files[0]) {
+        chatPendingImageDataUrl = await compressImageToDataUrl(input.files[0], 720, 0.72);
+        const wrap = document.getElementById("chatImagePreviewWrap");
+        const img = document.getElementById("chatImagePreview");
+        if (img) img.src = chatPendingImageDataUrl;
+        if (wrap) wrap.classList.remove("d-none");
+      }
+    }
+
+    function clearChatImage() {
+      chatPendingImageDataUrl = null;
+      const input = document.getElementById("chatImageInput");
+      if (input) input.value = "";
+      document.getElementById("chatImagePreviewWrap")?.classList.add("d-none");
+    }
+
+    async function handleChatSubmit(e) {
+      e.preventDefault();
+      if (!activeTeamId) return;
+      const input = document.getElementById("chatMessageInput");
+      const msgText = (input.value || "").trim();
+      if (!msgText && !chatPendingImageDataUrl) return;
+
+      await db.ref(`team_data/${activeTeamId}/chat`).push().set({
+        user_id: currentUser.uid,
+        message: msgText,
+        image_data: chatPendingImageDataUrl || "",
+        created_at: Date.now()
+      });
+
+      const team = getActiveTeam();
+      await pushNotification(activeTeamId, Object.keys(team.members || {}), `Team Chat • ${team.name}`, `${currentUserProfile.name}: ${msgText ? msgText.slice(0, 80) : "Sent a photo"}`, "chat");
+      input.value = "";
+      clearChatImage();
+    }
+
+    // =========================================================================
+    // 12. RENDER TEAM FEED & POLLS
+    // =========================================================================
+    function renderFeed() {
+      const team = getActiveTeam();
+      if (!team) return;
+      const posts = Object.entries(state.feed)
+        .map(([id, p]) => ({ id, ...p }))
+        .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+
+      document.getElementById("tab-feed").innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+          <div class="min-w-0">
+            <h5 class="fw-bold mb-0 text-truncate"><i class="bi bi-collection-play text-primary me-1"></i>Team Feed — ${escapeHtml(team.name)}</h5>
+            <small class="text-muted">Share updates, photos, and roommate polls</small>
+          </div>
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <span class="badge bg-light text-dark border rounded-pill">${posts.length} posts</span>
+            <button type="button" onclick="navigateTo('chat')" class="btn btn-sm btn-white bg-white border rounded-pill px-3 shadow-sm">
+              <i class="bi bi-chat-dots text-primary me-1"></i>Chat
+            </button>
+          </div>
+        </div>
+
+        <div class="card p-3 mb-3">
+          <form onsubmit="handleFeedPostSubmit(event)">
+            <div class="row g-2 mb-2">
+              <div class="col-12 col-sm-5">
+                <select id="feedPostType" class="form-select form-select-sm">
+                  <option value="Team Update">Team Update</option>
+                  <option value="Bill / Receipt">Bill / Receipt</option>
+                  <option value="Announcement">Announcement</option>
+                  <option value="Poll">Poll</option>
+                </select>
+              </div>
+              <div class="col-12 col-sm-7">
+                <input type="file" id="feedPhotoInput" accept="image/*" class="form-control form-control-sm">
+              </div>
+            </div>
+            <textarea id="feedContentInput" rows="2" class="form-control form-control-sm mb-2" placeholder="Share an update, receipt photo, or question with the team..."></textarea>
+
+            <div id="pollBuilderWrap" class="border rounded-3 p-2 mb-2 bg-light d-none">
+              <div class="small fw-semibold text-muted mb-1">Poll Options</div>
+              <input type="text" class="form-control form-control-sm mb-1 poll-opt-input" placeholder="Option 1">
+              <input type="text" class="form-control form-control-sm mb-1 poll-opt-input" placeholder="Option 2">
+              <input type="text" class="form-control form-control-sm poll-opt-input" placeholder="Option 3 (optional)">
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+              <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="document.getElementById('pollBuilderWrap').classList.toggle('d-none')">
+                <i class="bi bi-bar-chart-line me-1"></i>Add Poll
+              </button>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2 fw-semibold">Publish to Team Feed</button>
+          </form>
+        </div>
+
+        ${posts.length ? posts.map(post => {
+          const author = state.users[post.author_id] || { name: "Member" };
+          const opts = post.poll_options || [];
+          const totalVotes = opts.reduce((s, o) => s + Object.keys(o.votes || {}).length, 0);
+          return `
+            <div class="card p-3 mb-3">
+              <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                  ${renderAvatar(post.author_id, "avatar-sm feed-avatar")}
+                  <div class="min-w-0">
+                    <div class="fw-bold small text-dark text-truncate">${escapeHtml(author.name)}</div>
+                    <div class="text-muted" style="font-size: 0.72rem;">${formatDate(post.created_at)}</div>
+                  </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                  <span class="badge bg-light text-secondary border rounded-pill px-2 py-1">${escapeHtml(opts.length ? "Poll" : (post.post_type || "Update"))}</span>
+                  ${(isSuperAdmin() || post.author_id === currentUser.uid) ? `
+                    <button type="button" onclick="deleteFeedPost('${post.id}')" class="btn btn-sm btn-outline-danger rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                      <i class="bi bi-trash"></i>
+                    </button>` : ""}
+                </div>
+              </div>
+              ${post.content ? `<p class="small mb-2" style="white-space: pre-line; word-break: break-word;">${escapeHtml(post.content)}</p>` : ""}
+              ${post.photo_data ? `<div class="mb-2"><img src="${post.photo_data}" class="feed-post-img border"></div>` : ""}
+              ${opts.length ? `
+                <div class="border rounded-4 p-3 bg-light mt-2">
+                  <div class="d-grid gap-2">
+                    ${opts.map((opt, idx) => {
+                      const votesObj = opt.votes || {};
+                      const vCount = Object.keys(votesObj).length;
+                      const pct = totalVotes > 0 ? Math.round((vCount / totalVotes) * 100) : 0;
+                      const voted = Boolean(votesObj[currentUser.uid]);
+                      return `
+                        <button type="button" onclick="votePollOption('${post.id}', ${idx})" class="w-100 text-start btn btn-sm ${voted ? "btn-primary" : "bg-white border"} rounded-3 p-2 d-flex justify-content-between align-items-center gap-2">
+                          <span class="text-truncate">${escapeHtml(opt.text)}</span>
+                          <span class="badge ${voted ? "bg-white text-primary" : "bg-secondary"} rounded-pill num-tabular flex-shrink-0">${vCount} (${pct}%)</span>
+                        </button>`;
+                    }).join("")}
+                  </div>
+                  <div class="text-muted mt-2" style="font-size: 0.72rem;">${totalVotes} total vote(s)</div>
+                </div>` : ""}
+            </div>`;
+        }).join("") : `<div class="card p-4 text-center text-muted small">No posts or polls yet. Share the first update with your team!</div>`}`;
+    }
+
+    async function handleFeedPostSubmit(e) {
+      e.preventDefault();
+      if (!activeTeamId) return;
+      const postType = document.getElementById("feedPostType").value;
+      const content = document.getElementById("feedContentInput").value.trim();
+      const photoFile = document.getElementById("feedPhotoInput").files[0];
+      const pollInputs = [...document.querySelectorAll(".poll-opt-input")].map(i => i.value.trim()).filter(Boolean);
+
+      if (!content && !photoFile && pollInputs.length === 0) return;
+      const photoData = photoFile ? await compressImageToDataUrl(photoFile, 800, 0.75) : "";
+
+      await db.ref(`team_data/${activeTeamId}/feed`).push().set({
+        author_id: currentUser.uid,
+        post_type: postType,
+        content,
+        photo_data: photoData,
+        poll_options: pollInputs.map(text => ({ text, votes: {} })),
+        created_at: Date.now()
+      });
+      e.target.reset();
+      document.getElementById("pollBuilderWrap").classList.add("d-none");
+      showFlash("Published to Team Feed!", "success");
+    }
+
+    async function votePollOption(postId, optIndex) {
+      const post = state.feed[postId];
+      if (!post || !activeTeamId) return;
+      const opts = post.poll_options || [];
+      opts.forEach((o, i) => {
+        if (!o.votes) o.votes = {};
+        if (i === optIndex) o.votes[currentUser.uid] = true;
+        else delete o.votes[currentUser.uid];
+      });
+      await db.ref(`team_data/${activeTeamId}/feed/${postId}/poll_options`).set(opts);
+    }
+
+    async function deleteFeedPost(postId) {
+      if (!confirm("Delete this post?")) return;
+      await db.ref(`team_data/${activeTeamId}/feed/${postId}`).remove();
+    }
+
+    // =========================================================================
+    // 13. RENDER WORKSPACE / PROFILE & NOTIFICATIONS
+    // =========================================================================
+    function renderProfile() {
+      const team = getActiveTeam();
+      const userTeams = getUserTeams();
+      const cashier = isCashier();
+      const superAdmin = isSuperAdmin();
+      const basePageUrl = window.location.origin + window.location.pathname;
+      const pendingLeaveTeamIds = new Set(
+        Object.values(state.leaveRequests).filter(lr => lr.user_id === currentUser.uid && lr.status === "pending").map(() => activeTeamId)
+      );
+
+      const teamMemberEntries = team ? Object.entries(team.members || {}) : [];
+
+      document.getElementById("tab-profile").innerHTML = `
+        <!-- Profile Header Card -->
+        <div class="card p-3 mb-3">
+          <div class="d-flex align-items-center gap-3 min-w-0">
+            ${renderAvatar(currentUser.uid, "avatar-lg")}
+            <div class="flex-grow-1 min-w-0">
+              <h5 class="fw-bold mb-0 text-truncate">${escapeHtml(currentUserProfile.name)}</h5>
+              <div class="small text-muted text-truncate mb-1">${escapeHtml(currentUserProfile.email)}</div>
+              ${currentUserProfile.upi_id ? `<div class="small text-primary fw-semibold text-truncate mb-2">UPI: ${escapeHtml(currentUserProfile.upi_id)}</div>` : ""}
+              <div class="d-flex gap-1 flex-wrap">
+                ${superAdmin ? `<span class="badge bg-warning text-dark rounded-pill px-2 py-1" style="font-size: 0.65rem;">SUPER ADMIN</span>` : ""}
+                ${team ? `<span class="badge bg-primary rounded-pill px-2 py-1" style="font-size: 0.65rem;">${(team.members[currentUser.uid]?.role || "member").toUpperCase()}</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <div class="alert alert-light border py-2 px-3 small rounded-3 mt-3 mb-0">
+            <strong>Standalone GitHub + Firebase Mode:</strong> Real-time multi-device sync with unique <strong>URN</strong> UPI traceability — $0 hosting forever.
+          </div>
+        </div>
+
+        <!-- Teams & Invite Links -->
+        <div class="card p-3 mb-3">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+            <div class="min-w-0">
+              <h6 class="fw-bold mb-1"><i class="bi bi-people text-primary me-1"></i>Teams &amp; Invite Links</h6>
+              <div class="small text-muted">Share your invite link or paste an invite code below to join.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 flex-shrink-0" data-bs-toggle="modal" data-bs-target="#createTeamModal">
+              <i class="bi bi-plus-lg me-1"></i>Create Team
+            </button>
+          </div>
+
+          <!-- Join by Invite Code Input -->
+          <div class="input-group input-group-sm mb-3">
+            <input type="text" id="manualJoinCodeInput" class="form-control" placeholder="Paste invite link or code (e.g., FLAT4B_A1B2C3)">
+            <button class="btn btn-outline-primary" type="button" onclick="handleManualJoinCode()">Join Team</button>
+          </div>
+
+          <div class="text-uppercase small fw-bold text-muted mb-2" style="font-size: 0.7rem; letter-spacing: 0.05em;">
+            YOUR TEAMS (${userTeams.length})
+          </div>
+
+          ${userTeams.length ? userTeams.map(t => {
+            const myRole = t.members[currentUser.uid]?.role || "member";
+            const inviteUrl = `${basePageUrl}?join=${encodeURIComponent(t.invite_code)}`;
+            const isActive = team && team.id === t.id;
+            return `
+              <div class="border rounded-4 p-3 mb-2 bg-light">
+                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+                  <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+                    <span class="fw-bold small text-truncate">${escapeHtml(t.name)}</span>
+                    <span class="badge ${myRole === "cashier" ? "bg-success" : "bg-secondary"} rounded-pill">${myRole}</span>
+                    ${isActive ? `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill">Active</span>` : ""}
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    ${!isActive ? `<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="switchTeam('${t.id}')">Switch</button>` : ""}
+                    ${pendingLeaveTeamIds.has(t.id)
+                      ? `<span class="badge bg-warning text-dark rounded-pill px-3 py-2">Exit Pending</span>`
+                      : `<button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="openLeaveTeamModal('${t.id}', '${escapeHtml(t.name)}')">Leave Team</button>`}
+                  </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center gap-2 bg-white border rounded-3 px-3 py-2">
+                  <span class="small text-muted text-truncate" id="inviteLink-${t.id}">${inviteUrl}</span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 flex-shrink-0" onclick="copyInviteLink('inviteLink-${t.id}', this)">Copy Link</button>
+                </div>
+              </div>`;
+          }).join("") : `<p class="text-muted small mb-0">You haven't joined any team yet. Create a team or paste an invite code above.</p>`}
+        </div>
+
+        <!-- Active Team Members & Cashier Role Management -->
+        ${team ? `
+          <div class="card p-3 mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="fw-bold mb-0"><i class="bi bi-person-check text-primary me-1"></i>${escapeHtml(team.name)} Members</h6>
+              <span class="badge bg-light text-dark border rounded-pill">${teamMemberEntries.length}</span>
+            </div>
+            ${teamMemberEntries.map(([uid, mInfo]) => {
+              const u = state.users[uid] || { name: "Member", email: "" };
+              return `
+                <div class="d-flex justify-content-between align-items-center py-2 border-bottom gap-2 flex-wrap">
+                  <div class="d-flex align-items-center gap-2 min-w-0">
+                    ${renderAvatar(uid, "avatar-sm")}
+                    <div class="min-w-0">
+                      <div class="fw-semibold small text-truncate">
+                        ${escapeHtml(u.name)}
+                        <span class="badge ${mInfo.role === "cashier" ? "bg-success" : "bg-secondary"} rounded-pill ms-1" style="font-size: 0.62rem;">${mInfo.role.toUpperCase()}</span>
+                      </div>
+                      <div class="text-muted text-truncate" style="font-size: 0.72rem;">
+                        ${escapeHtml(u.email)}${u.upi_id ? ` • UPI: ${escapeHtml(u.upi_id)}` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  ${(cashier && uid !== currentUser.uid) ? `
+                    <div class="d-flex gap-1 flex-wrap">
+                      ${mInfo.role !== "cashier" ? `
+                        <button type="button" onclick="manageCashierRole('${uid}', 'co_cashier')" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1" style="font-size: 0.72rem;">Make Co-Cashier</button>
+                        <button type="button" onclick="manageCashierRole('${uid}', 'transfer')" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1" style="font-size: 0.72rem;">Transfer Role</button>
+                      ` : `
+                        <button type="button" onclick="manageCashierRole('${uid}', 'remove_cashier')" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1" style="font-size: 0.72rem;">Set Member</button>
+                      `}
+                    </div>` : ""}
+                </div>`;
+            }).join("")}
+          </div>` : ""}
+
+        <!-- Edit Profile & Security -->
+        <div class="card p-3 mb-3">
+          <h6 class="fw-bold mb-2"><i class="bi bi-sliders text-primary me-1"></i>Edit Profile &amp; Security</h6>
+          <form onsubmit="handleProfileSave(event)" class="row g-2">
+            <div class="col-12 col-sm-6">
+              <label class="form-label small text-muted mb-1">Display Name</label>
+              <input type="text" id="profNameInput" value="${escapeHtml(currentUserProfile.name)}" class="form-control form-control-sm" required>
+            </div>
+            <div class="col-12 col-sm-6">
+              <label class="form-label small text-muted mb-1">Your UPI ID (for Reimbursements)</label>
+              <input type="text" id="profUpiInput" value="${escapeHtml(currentUserProfile.upi_id || "")}" class="form-control form-control-sm" placeholder="yourname@upi">
+            </div>
+            <div class="col-12 col-sm-6">
+              <label class="form-label small text-muted mb-1">New Password (optional)</label>
+              <input type="password" id="profPassInput" minlength="6" class="form-control form-control-sm" placeholder="Leave blank to keep current">
+            </div>
+            <div class="col-12 col-sm-6">
+              <label class="form-label small text-muted mb-1">Profile Photo</label>
+              <input type="file" id="profAvatarInput" accept="image/*" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 d-flex justify-content-between align-items-center gap-2 pt-2 flex-wrap">
+              <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 py-2">Save Changes</button>
+              <button type="button" onclick="handleLogout()" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-2">
+                <i class="bi bi-box-arrow-right me-1"></i>Sign Out
+              </button>
+            </div>
+          </form>
+        </div>
+
+        ${superAdmin ? `
+          <div class="card p-3 mb-3 border-warning border-opacity-75">
+            <h6 class="fw-bold mb-2"><i class="bi bi-shield-lock-fill text-warning me-1"></i>Super Admin Overview</h6>
+            <div class="row g-2 text-center">
+              <div class="col-6"><div class="p-2 rounded-3 bg-light border"><div class="text-muted" style="font-size: 0.7rem;">TOTAL TEAMS</div><div class="fw-bold fs-5 num-tabular">${Object.keys(state.teams).length}</div></div></div>
+              <div class="col-6"><div class="p-2 rounded-3 bg-light border"><div class="text-muted" style="font-size: 0.7rem;">TOTAL USERS</div><div class="fw-bold fs-5 num-tabular">${Object.keys(state.users).length}</div></div></div>
+            </div>
+          </div>` : ""}
+      `;
+    }
+
+    async function handleManualJoinCode() {
+      const raw = document.getElementById("manualJoinCodeInput").value.trim();
+      if (!raw) return;
+      const code = raw.includes("join=") ? new URL(raw).searchParams.get("join") : raw;
+      await joinTeamByInviteCode(code);
+    }
+
+    async function handleProfileSave(e) {
+      e.preventDefault();
+      const name = document.getElementById("profNameInput").value.trim();
+      const upi = document.getElementById("profUpiInput").value.trim();
+      const newPass = document.getElementById("profPassInput").value.trim();
+      const avatarFile = document.getElementById("profAvatarInput").files[0];
+
+      const updates = { name, upi_id: upi };
+      if (avatarFile) {
+        updates.avatar_data = await compressImageToDataUrl(avatarFile, 240, 0.75);
+      }
+      await db.ref(`users/${currentUser.uid}`).update(updates);
+      await currentUser.updateProfile({ displayName: name });
+      if (newPass) {
+        try { await currentUser.updatePassword(newPass); }
+        catch (err) { showFlash("Profile saved, but re-login before changing password: " + err.message, "warning"); return; }
+      }
+      showFlash("Profile updated!", "success");
+    }
+
+    function copyInviteLink(elId, btn) {
+      const txt = document.getElementById(elId)?.textContent.trim();
+      if (!txt) return;
+      navigator.clipboard?.writeText(txt);
+      const orig = btn.textContent;
+      btn.textContent = "Copied";
+      setTimeout(() => btn.textContent = orig, 1500);
+    }
+
+    function renderNotificationsModal() {
+      const list = Object.entries(state.notifications)
+        .map(([id, n]) => ({ id, ...n }))
+        .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
+        .slice(0, 25);
+      document.getElementById("notificationsModalBody").innerHTML = list.length
+        ? list.map(n => `
+            <div onclick="bootstrap.Modal.getInstance(document.getElementById('notificationsModal'))?.hide(); navigateTo('${n.link_tab || "dashboard"}');"
+                 style="cursor: pointer;"
+                 class="border rounded-3 p-2 mb-2 ${!n.is_read ? "bg-primary bg-opacity-10 border-primary border-opacity-25" : "bg-light"}">
+              <div class="fw-bold small text-dark">${escapeHtml(n.title)}</div>
+              <div class="small text-secondary">${escapeHtml(n.body)}</div>
+              <div class="text-muted mt-1" style="font-size: 0.68rem;">${formatDate(n.created_at)}</div>
+            </div>`).join("")
+        : `<p class="text-muted small text-center py-3 mb-0">No notifications yet.</p>`;
+    }
+
+    async function markAllNotificationsRead() {
+      const updates = {};
+      Object.keys(state.notifications).forEach(id => {
+        updates[`notifications/${currentUser.uid}/${id}/is_read`] = true;
+      });
+      if (Object.keys(updates).length) await db.ref().update(updates);
+    }
+
+    function toggleSpecifyInput(selectEl, wrapId) {
+      document.getElementById(wrapId)?.classList.toggle("d-none", selectEl.value !== "Others (Specify)");
+    }
+  </script>
+</body>
+</html>
