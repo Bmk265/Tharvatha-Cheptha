@@ -87,24 +87,6 @@
       <div class="small text-muted mt-2">Connecting to TEAM POOL...</div>
     </div>
 
-    <!-- Firebase Setup Screen (Shown only until you paste your firebaseConfig) -->
-    <div id="setupConfigView" class="card p-4 mx-auto mt-3 d-none" style="max-width: 480px;">
-      <h5 class="fw-bold mb-2"><i class="bi bi-fire text-warning me-1"></i>Connect Your Free Firebase Project</h5>
-      <p class="small text-muted mb-3">
-        Paste your Firebase Web App config below once (or hardcode it inside <code>index.html</code>) to run TEAM POOL 100% free on GitHub Pages.
-      </p>
-      <textarea id="firebaseConfigPaste" rows="7" class="form-control form-control-sm font-monospace mb-3" placeholder='{
-  "apiKey": "AIzaSy...",
-  "authDomain": "your-app.firebaseapp.com",
-  "databaseURL": "https://your-app-default-rtdb.firebaseio.com",
-  "projectId": "your-app",
-  "storageBucket": "your-app.appspot.com",
-  "messagingSenderId": "123456789",
-  "appId": "1:123456789:web:abcdef"
-}'></textarea>
-      <button type="button" class="btn btn-primary w-100 rounded-pill fw-semibold" onclick="saveRuntimeFirebaseConfig()">Save &amp; Connect</button>
-    </div>
-
     <!-- AUTH VIEW: LOGIN & REGISTER -->
     <div id="authView" class="d-none">
       <!-- Login Card -->
@@ -539,16 +521,16 @@
 
   <script>
     // =========================================================================
-    // 1. FIREBASE CONFIGURATION (Replace with your Firebase Web Config)
+    // 1. FIREBASE CONFIGURATION (Your tharvatha-cheptha-9a3fe project)
     // =========================================================================
-    const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "PASTE_YOUR_API_KEY",
-      authDomain: "PASTE_YOUR_PROJECT.firebaseapp.com",
-      databaseURL: "https://PASTE_YOUR_PROJECT-default-rtdb.firebaseio.com",
-      projectId: "PASTE_YOUR_PROJECT",
-      storageBucket: "PASTE_YOUR_PROJECT.appspot.com",
-      messagingSenderId: "PASTE_SENDER_ID",
-      appId: "PASTE_APP_ID"
+    const firebaseConfig = {
+      apiKey: "AIzaSyBgIsRh5_9KYmNom7ljp5_CdKZ29KBtkak",
+      authDomain: "tharvatha-cheptha-9a3fe.firebaseapp.com",
+      databaseURL: "https://tharvatha-cheptha-9a3fe-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "tharvatha-cheptha-9a3fe",
+      storageBucket: "tharvatha-cheptha-9a3fe.firebasestorage.app",
+      messagingSenderId: "175726467170",
+      appId: "1:175726467170:web:53501529f1511909d4d93b"
     };
 
     const CATEGORIES = [
@@ -585,47 +567,13 @@
     let globalHtml5QrInstance = null;
     let chatPendingImageDataUrl = null;
 
-    // Populate category dropdowns
     document.getElementById("vendorCategoryInput").innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join("");
 
     // =========================================================================
     // 2. INITIALIZATION & FIREBASE BOOTSTRAP
     // =========================================================================
-    function getFirebaseConfig() {
-      if (DEFAULT_FIREBASE_CONFIG.apiKey && !DEFAULT_FIREBASE_CONFIG.apiKey.startsWith("PASTE_")) {
-        return DEFAULT_FIREBASE_CONFIG;
-      }
-      try {
-        const saved = localStorage.getItem("teampool_firebase_config");
-        if (saved) return JSON.parse(saved);
-      } catch (e) {}
-      return null;
-    }
-
-    function saveRuntimeFirebaseConfig() {
-      try {
-        const raw = document.getElementById("firebaseConfigPaste").value.trim();
-        const parsed = JSON.parse(raw);
-        if (!parsed.apiKey || !parsed.databaseURL) {
-          showFlash("Please paste valid JSON containing apiKey and databaseURL.", "danger");
-          return;
-        }
-        localStorage.setItem("teampool_firebase_config", JSON.stringify(parsed));
-        window.location.reload();
-      } catch (e) {
-        showFlash("Invalid JSON format. Copy the exact object from Firebase Project Settings.", "danger");
-      }
-    }
-
     window.addEventListener("DOMContentLoaded", () => {
-      const cfg = getFirebaseConfig();
-      if (!cfg) {
-        document.getElementById("loadingView").classList.add("d-none");
-        document.getElementById("setupConfigView").classList.remove("d-none");
-        return;
-      }
-
-      firebase.initializeApp(cfg);
+      firebase.initializeApp(firebaseConfig);
       auth = firebase.auth();
       db = firebase.database();
 
@@ -713,7 +661,6 @@
         db.ref(`users/${currentUser.uid}/active_team_id`).set(nextTeamId);
       }
 
-      // Top bar switcher
       const topBar = document.getElementById("topWorkspaceBar");
       const topSelect = document.getElementById("topTeamSelect");
       if (myTeams.length > 1) {
@@ -1171,7 +1118,6 @@
       const pendingAmount = pendingCredits + pendingDebits;
       const projectedBalance = availableBalance + pendingCredits - pendingDebits;
 
-      // Group pending by person
       const mapByUser = {};
       pendingClaims.forEach(c => {
         const uid = c.user_id;
@@ -2338,7 +2284,7 @@
             </div>
           </div>
           <div class="alert alert-light border py-2 px-3 small rounded-3 mt-3 mb-0">
-            <strong>Standalone GitHub + Firebase Mode:</strong> Real-time multi-device sync with unique <strong>URN</strong> UPI traceability — $0 hosting forever.
+            <strong>Standalone GitHub + Firebase Mode:</strong> Connected to <code>tharvatha-cheptha-9a3fe</code> with real-time multi-device sync &amp; unique <strong>URN</strong> UPI traceability.
           </div>
         </div>
 
