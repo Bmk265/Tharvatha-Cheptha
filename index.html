@@ -398,7 +398,10 @@
             <div class="p-3 rounded-3 bg-light border mb-3">
               <div class="d-flex justify-content-between align-items-center">
                 <span class="small text-muted">Amount to Pay</span>
-                <span class="fw-bold fs-5 num-tabular text-primary" id="cashierPayAmountText">₹0.00</span>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="fw-bold fs-5 num-tabular text-primary" id="cashierPayAmountText">₹0.00</span>
+                  <button type="button" class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2" style="font-size: 0.7rem;" onclick="copyTextWithFeedback(activeCashierPay.amount, this)">Copy Amt</button>
+                </div>
               </div>
               <div class="small mt-1 d-flex align-items-center justify-content-between gap-2 flex-wrap">
                 <div><strong>Reference (URN):</strong> <span class="badge bg-dark rounded-pill" id="cashierPayUrnText">—</span></div>
@@ -426,11 +429,11 @@
               </div>
             </div>
 
-            <!-- Scannable QR & Manual UPI Fallback (bypasses PhonePe web-intent security block) -->
+            <!-- Static P2P UPI QR (no pre-filled amount/note so PhonePe/Paytm/GPay never trigger risk block) -->
             <div id="cashierQrFallbackBox" class="border rounded-3 p-2 mb-3 bg-white text-center d-none">
               <div id="cashierUpiQrCanvas" class="upi-qr-box my-1"></div>
               <div class="text-muted" style="font-size: 0.7rem;">
-                If PhonePe/GPay declines direct link, scan this QR in your UPI app or paste the copied UPI ID &amp; URN.
+                Static UPI QR (works in PhonePe, Paytm &amp; GPay). Enter <strong>₹<span id="cashierQrAmtHint">0.00</span></strong> &amp; paste copied URN as note.
               </div>
             </div>
 
@@ -1638,9 +1641,13 @@
       document.getElementById("cashierOpenUpiAppBtn").href = upiUrl;
 
       const qrBox = document.getElementById("cashierQrFallbackBox");
+      const amtHint = document.getElementById("cashierQrAmtHint");
+      if (amtHint) amtHint.textContent = activeCashierPay.amount;
       if (vpa && vpa.includes("@")) {
+        // Static P2P UPI QR (pa + pn + cu only — avoids NPCI dynamic-QR risk policy blocks)
+        const staticUpiQr = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${pn}&cu=INR`;
         qrBox?.classList.remove("d-none");
-        renderUpiQrInto("cashierUpiQrCanvas", upiUrl, 136);
+        renderUpiQrInto("cashierUpiQrCanvas", staticUpiQr, 136);
       } else {
         qrBox?.classList.add("d-none");
       }
@@ -1871,10 +1878,14 @@
       const cashierUids = Object.entries(team.members || {}).filter(([, m]) => m.role === "cashier").map(([uid]) => uid);
       await pushNotification(activeTeamId, cashierUids, `Auto-Bill (${urn}) • ${team.name}`, `${currentUserProfile.name} paying ₹${amount.toFixed(2)} for ${material} at ${vendorName}.`, "dashboard");
 
-      // Auto-copy URN to clipboard so user can paste immediately if PhonePe blocks browser UPI intent
+      // Auto-copy URN to clipboard so user can paste immediately in PhonePe/Paytm/GPay note
       navigator.clipboard?.writeText(urn).catch(() => {});
 
-      const upiUrl = `upi://pay?pa=${encodeURIComponent(vendorVpa)}&pn=${encodeURIComponent(vendorName)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(urn)}`;
+      const amtFormatted = amount.toFixed(2);
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(vendorVpa)}&pn=${encodeURIComponent(vendorName)}&am=${amtFormatted}&cu=INR&tn=${encodeURIComponent(urn)}`;
+      // Static P2P UPI QR (pa + pn + cu only — prevents NPCI dynamic-QR risk policy blocks in Paytm/PhonePe/GPay)
+      const staticUpiQr = `upi://pay?pa=${encodeURIComponent(vendorVpa)}&pn=${encodeURIComponent(vendorName)}&cu=INR`;
+
       const resultBox = document.getElementById("scanPayResultBox");
       resultBox.className = "border border-success bg-success bg-opacity-10 small p-3 rounded-4 mb-2";
       resultBox.innerHTML = `
@@ -1887,6 +1898,10 @@
             <span class="text-muted">UPI ID: <strong class="text-dark">${escapeHtml(vendorVpa)}</strong></span>
             <button type="button" class="btn btn-outline-dark btn-sm rounded-pill py-0 px-2" style="font-size: 0.7rem;" onclick="copyTextWithFeedback('${escapeHtml(vendorVpa)}', this)">Copy UPI</button>
           </div>
+          <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+            <span class="text-muted">Amount: <strong class="text-dark num-tabular">₹${amtFormatted}</strong></span>
+            <button type="button" class="btn btn-outline-dark btn-sm rounded-pill py-0 px-2" style="font-size: 0.7rem;" onclick="copyTextWithFeedback('${amtFormatted}', this)">Copy Amt</button>
+          </div>
           <div class="d-flex justify-content-between align-items-center gap-1">
             <span class="text-muted text-truncate">URN: <strong class="text-primary">${urn}</strong></span>
             <button type="button" class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2 flex-shrink-0" style="font-size: 0.7rem;" onclick="copyTextWithFeedback('${urn}', this)">Copy URN</button>
@@ -1894,14 +1909,14 @@
         </div>
         <div id="scanPayGeneratedQr" class="upi-qr-box bg-white border rounded-3 p-2 mb-2 text-center"></div>
         <div class="text-muted mb-2" style="font-size: 0.72rem;">
-          <strong>Note:</strong> PhonePe/GPay often blocks direct browser links for personal UPI IDs (<em>"declined for security reasons"</em>). If that happens, tap <strong>Copy UPI</strong> above and pay directly inside PhonePe/GPay with the copied URN as note.
+          <strong>Static UPI QR:</strong> Scan in PhonePe/Paytm/GPay (or tap <strong>Copy UPI</strong>), enter <strong>₹${amtFormatted}</strong>, and paste the copied URN as note.
         </div>
         <div class="d-flex gap-2 flex-wrap">
           <a href="${upiUrl}" class="btn btn-sm btn-primary rounded-pill px-3">Try UPI App</a>
           <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" data-bs-dismiss="modal">Done</button>
         </div>`;
       resultBox.classList.remove("d-none");
-      renderUpiQrInto("scanPayGeneratedQr", upiUrl, 132);
+      renderUpiQrInto("scanPayGeneratedQr", staticUpiQr, 132);
     }
 
     // =========================================================================
