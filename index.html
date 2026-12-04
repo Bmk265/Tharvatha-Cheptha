@@ -69,6 +69,7 @@
       backdrop-filter: blur(6px);
     }
     .chat-composer-inner { max-width: 680px; margin: 0 auto; }
+    .upi-qr-box img, .upi-qr-box canvas { margin: 0 auto; display: block; border-radius: 0.5rem; }
   </style>
 </head>
 <body class="bg-light">
@@ -318,9 +319,9 @@
                 <input type="text" id="vendorRemarksInput" class="form-control form-control-sm" placeholder="Optional note">
               </div>
             </div>
-            <div id="scanPayResultBox" class="alert alert-info small py-2 px-3 rounded-3 d-none mb-2"></div>
+            <div id="scanPayResultBox" class="d-none mb-2"></div>
             <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2">
-              <i class="bi bi-send-check me-1"></i>Pay via Phone App (URN Message) &amp; Auto-Submit Bill
+              <i class="bi bi-send-check me-1"></i>Generate URN, Copy &amp; Auto-Submit Bill
             </button>
           </form>
         </div>
@@ -382,7 +383,7 @@
 
   <!-- Cashier Approve & Pay Modal -->
   <div class="modal fade" id="cashierPayModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content border-0 rounded-4">
         <div class="modal-header border-0 pb-1">
           <div>
@@ -399,8 +400,11 @@
                 <span class="small text-muted">Amount to Pay</span>
                 <span class="fw-bold fs-5 num-tabular text-primary" id="cashierPayAmountText">₹0.00</span>
               </div>
-              <div class="small mt-1">
-                <strong>Reference (URN):</strong> <span class="badge bg-dark rounded-pill" id="cashierPayUrnText">—</span>
+              <div class="small mt-1 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                <div><strong>Reference (URN):</strong> <span class="badge bg-dark rounded-pill" id="cashierPayUrnText">—</span></div>
+                <button type="button" class="btn btn-outline-dark btn-sm rounded-pill py-0 px-2" style="font-size: 0.7rem;" onclick="copyTextWithFeedback(activeCashierPay.urn, this)">
+                  <i class="bi bi-clipboard me-1"></i>Copy URN
+                </button>
               </div>
               <div class="small text-muted mt-1" id="cashierPayDetailsText"></div>
             </div>
@@ -414,14 +418,25 @@
               </select>
             </div>
 
-            <div class="mb-3">
+            <div class="mb-2">
               <label class="form-label small text-muted mb-1">Team Member UPI ID (Reimbursement Payee)</label>
-              <input type="text" id="cashierPayeeUpiInput" class="form-control form-control-sm" placeholder="member@upi" oninput="updateCashierUpiLink()">
+              <div class="input-group input-group-sm">
+                <input type="text" id="cashierPayeeUpiInput" class="form-control" placeholder="member@upi" oninput="updateCashierUpiLink()">
+                <button type="button" class="btn btn-outline-secondary" onclick="copyTextWithFeedback(document.getElementById('cashierPayeeUpiInput').value.trim(), this)">Copy UPI</button>
+              </div>
+            </div>
+
+            <!-- Scannable QR & Manual UPI Fallback (bypasses PhonePe web-intent security block) -->
+            <div id="cashierQrFallbackBox" class="border rounded-3 p-2 mb-3 bg-white text-center d-none">
+              <div id="cashierUpiQrCanvas" class="upi-qr-box my-1"></div>
+              <div class="text-muted" style="font-size: 0.7rem;">
+                If PhonePe/GPay declines direct link, scan this QR in your UPI app or paste the copied UPI ID &amp; URN.
+              </div>
             </div>
 
             <div class="d-grid gap-2 mb-2">
-              <a href="#" id="cashierOpenUpiAppBtn" class="btn btn-outline-primary btn-sm rounded-pill py-2">
-                <i class="bi bi-box-arrow-up-right me-1"></i>Open Phone Payment App (with URN Note)
+              <a href="#" id="cashierOpenUpiAppBtn" onclick="copyTextWithFeedback(activeCashierPay.urn, null)" class="btn btn-outline-primary btn-sm rounded-pill py-2">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Open Phone Payment App (Copies URN)
               </a>
               <button type="submit" class="btn btn-success btn-sm rounded-pill py-2">
                 <i class="bi bi-check2-circle me-1"></i>Approve &amp; Confirm Payment (Same URN)
@@ -517,6 +532,7 @@
   <!-- External Libraries -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -806,6 +822,32 @@
     function extractUrn(remarks) {
       const m = (remarks || "").match(/\[URN:\s*([A-Za-z0-9\-]+)\]/);
       return m ? m[1] : "";
+    }
+
+    function copyTextWithFeedback(text, btn) {
+      if (!text) return;
+      navigator.clipboard?.writeText(text).catch(() => {});
+      if (btn) {
+        const orig = btn.innerHTML;
+        btn.innerHTML = `<i class="bi bi-check2 me-1"></i>Copied`;
+        setTimeout(() => { btn.innerHTML = orig; }, 1400);
+      }
+    }
+
+    function renderUpiQrInto(containerId, upiUrl, size = 148) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = "";
+      if (window.QRCode && upiUrl) {
+        new QRCode(el, {
+          text: upiUrl,
+          width: size,
+          height: size,
+          colorDark: "#0f172a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      }
     }
 
     async function pushNotification(teamId, recipientUids, title, body, linkTab = "dashboard") {
@@ -1590,9 +1632,18 @@
       const pn = encodeURIComponent(activeCashierPay.memberName);
       const tn = encodeURIComponent(activeCashierPay.urn);
       const am = encodeURIComponent(activeCashierPay.amount);
-      document.getElementById("cashierOpenUpiAppBtn").href = vpa
+      const upiUrl = vpa
         ? `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`
         : `upi://pay?pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
+      document.getElementById("cashierOpenUpiAppBtn").href = upiUrl;
+
+      const qrBox = document.getElementById("cashierQrFallbackBox");
+      if (vpa && vpa.includes("@")) {
+        qrBox?.classList.remove("d-none");
+        renderUpiQrInto("cashierUpiQrCanvas", upiUrl, 136);
+      } else {
+        qrBox?.classList.add("d-none");
+      }
     }
 
     async function handleCashierPaySubmit(e) {
@@ -1820,18 +1871,37 @@
       const cashierUids = Object.entries(team.members || {}).filter(([, m]) => m.role === "cashier").map(([uid]) => uid);
       await pushNotification(activeTeamId, cashierUids, `Auto-Bill (${urn}) • ${team.name}`, `${currentUserProfile.name} paying ₹${amount.toFixed(2)} for ${material} at ${vendorName}.`, "dashboard");
 
+      // Auto-copy URN to clipboard so user can paste immediately if PhonePe blocks browser UPI intent
+      navigator.clipboard?.writeText(urn).catch(() => {});
+
       const upiUrl = `upi://pay?pa=${encodeURIComponent(vendorVpa)}&pn=${encodeURIComponent(vendorName)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(urn)}`;
       const resultBox = document.getElementById("scanPayResultBox");
-      resultBox.className = "alert alert-success small py-2 px-3 rounded-3 mb-2";
+      resultBox.className = "border border-success bg-success bg-opacity-10 small p-3 rounded-4 mb-2";
       resultBox.innerHTML = `
-        <div class="fw-bold">URN: ${urn}</div>
-        <div>Bill auto-submitted for Cashier approval. Opening your phone's UPI app...</div>
-        <div class="mt-2 d-flex gap-2">
-          <a href="${upiUrl}" class="btn btn-sm btn-dark rounded-pill px-3">Open UPI App</a>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="fw-bold text-success"><i class="bi bi-check-circle-fill me-1"></i>Bill Auto-Submitted</span>
+          <span class="badge bg-dark rounded-pill">URN Copied</span>
+        </div>
+        <div class="bg-white border rounded-3 p-2 mb-2">
+          <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+            <span class="text-muted">UPI ID: <strong class="text-dark">${escapeHtml(vendorVpa)}</strong></span>
+            <button type="button" class="btn btn-outline-dark btn-sm rounded-pill py-0 px-2" style="font-size: 0.7rem;" onclick="copyTextWithFeedback('${escapeHtml(vendorVpa)}', this)">Copy UPI</button>
+          </div>
+          <div class="d-flex justify-content-between align-items-center gap-1">
+            <span class="text-muted text-truncate">URN: <strong class="text-primary">${urn}</strong></span>
+            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2 flex-shrink-0" style="font-size: 0.7rem;" onclick="copyTextWithFeedback('${urn}', this)">Copy URN</button>
+          </div>
+        </div>
+        <div id="scanPayGeneratedQr" class="upi-qr-box bg-white border rounded-3 p-2 mb-2 text-center"></div>
+        <div class="text-muted mb-2" style="font-size: 0.72rem;">
+          <strong>Note:</strong> PhonePe/GPay often blocks direct browser links for personal UPI IDs (<em>"declined for security reasons"</em>). If that happens, tap <strong>Copy UPI</strong> above and pay directly inside PhonePe/GPay with the copied URN as note.
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <a href="${upiUrl}" class="btn btn-sm btn-primary rounded-pill px-3">Try UPI App</a>
           <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3" data-bs-dismiss="modal">Done</button>
         </div>`;
       resultBox.classList.remove("d-none");
-      window.location.href = upiUrl;
+      renderUpiQrInto("scanPayGeneratedQr", upiUrl, 132);
     }
 
     // =========================================================================
