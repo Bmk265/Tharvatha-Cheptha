@@ -1434,7 +1434,7 @@
                 <input type="text" id="cashierTxRemarks" class="form-control form-control-sm" placeholder="Remarks / receipt reference" required>
               </div>
               <div class="col-12">
-                <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2">Post to Ledger</button>
+                <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill py-2">Post to Ledger &amp; Bills</button>
               </div>
             </form>
           </div>
@@ -1523,31 +1523,50 @@
       if (amount <= 0) return showFlash("Amount must be greater than 0.", "warning");
       const now = Date.now();
       const actorUid = targetUid || currentUser.uid;
+      const actorName = state.users[actorUid]?.name || currentUserProfile.name;
+      const urn = buildRichUrn(actorName, category, "CSH");
+      const taggedRemarks = `[URN: ${urn}] ${remarks}`;
 
+      // 1. Post to shared pool ledger (All Transactions)
       await db.ref(`team_data/${activeTeamId}/ledger`).push().set({
         tx_type: txType,
         amount,
         category,
-        remarks,
+        remarks: taggedRemarks,
         user_id: actorUid,
+        urn,
         created_at: now
       });
 
-      if (targetUid) {
-        const pType = ["opening", "credit"].includes(txType) ? "credit" : "debit";
+      // 2. Also record in All Bills (claims) so Cashier-submitted bills appear on Homepage
+      await db.ref(`team_data/${activeTeamId}/claims`).push().set({
+        user_id: actorUid,
+        amount,
+        category,
+        remarks: taggedRemarks,
+        member_upi: state.users[actorUid]?.upi_id || "",
+        urn,
+        status: "approved",
+        paid_status: "paid",
+        created_at: now
+      });
+
+      // 3. Only add to an individual's My Ledger if explicitly recorded as a Credit for that specific member
+      if (targetUid && ["opening", "credit"].includes(txType)) {
         await db.ref(`team_data/${activeTeamId}/personal_tx/${targetUid}`).push().set({
-          tx_type: pType,
+          tx_type: "credit",
           amount,
           category,
-          remarks: `[Cashier Entry] ${remarks}`,
+          remarks: `[URN: ${urn}] Cashier Credit: ${remarks}`,
+          urn,
           created_at: now
         });
       }
 
       const team = getActiveTeam();
-      await pushNotification(activeTeamId, Object.keys(team.members || {}), `New Ledger Entry • ${team.name}`, `${txType.toUpperCase()}: ₹${amount.toFixed(2)} (${category}) — ${remarks}`, "all_transactions");
+      await pushNotification(activeTeamId, Object.keys(team.members || {}), `New Ledger Entry • ${team.name}`, `${txType.toUpperCase()}: ₹${amount.toFixed(2)} (${category}) — ${remarks}`, "dashboard");
       e.target.reset();
-      showFlash("Ledger entry recorded successfully.", "success");
+      showFlash("Recorded in Ledger & Homepage Bills.", "success");
     }
 
     async function handleMemberClaimSubmit(e) {
@@ -1601,14 +1620,20 @@
           urn,
           created_at: now
         });
-        await db.ref(`team_data/${activeTeamId}/personal_tx/${claim.user_id}`).push().set({
-          tx_type: ledgerType,
-          amount: Number(claim.amount),
-          category: claim.category,
-          remarks: `[URN: ${urn}] Approved (${ledgerType.toUpperCase()}): ${claim.remarks}`,
-          urn,
-          created_at: now
-        });
+
+        // For Monthly Deposit approvals, reflect as Credit in that member's My Ledger.
+        // For Expense bills, My Ledger receives a Credit once Cashier clicks "Mark as Paid".
+        if (isDep) {
+          await db.ref(`team_data/${activeTeamId}/personal_tx/${claim.user_id}`).push().set({
+            tx_type: "credit",
+            amount: Number(claim.amount),
+            category: claim.category,
+            remarks: `[URN: ${urn}] Deposit Approved: ${claim.remarks}`,
+            urn,
+            created_at: now
+          });
+        }
+
         await pushNotification(activeTeamId, [claim.user_id], `Bill Approved • ${team.name}`, `Your ₹${Number(claim.amount).toFixed(2)} (${claim.category}) was approved • URN: ${urn}`, "my_transactions");
         showFlash(`Approved ₹${Number(claim.amount).toFixed(2)} • URN: ${urn}.`, "success");
       } else {
@@ -1645,7 +1670,6 @@
       const amtHint = document.getElementById("cashierQrAmtHint");
       if (amtHint) amtHint.textContent = activeCashierPay.amount;
       if (vpa && vpa.includes("@")) {
-        // Static P2P UPI QR (pa + pn + cu only — avoids NPCI dynamic-QR risk policy blocks)
         const staticUpiQr = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${pn}&cu=INR`;
         qrBox?.classList.remove("d-none");
         renderUpiQrInto("cashierUpiQrCanvas", staticUpiQr, 136);
@@ -1674,9 +1698,10 @@
       const uName = state.users[claim.user_id]?.name || "Member";
       const urn = claim.urn || extractUrn(claim.remarks) || buildRichUrn(uName, claim.category, "CSH");
       const now = Date.now();
+      const isDep = claim.category === "Monthly Deposit";
 
+      // 1. If not yet approved, post to shared pool ledger (All Transactions)
       if (claim.status !== "approved") {
-        const isDep = claim.category === "Monthly Deposit";
         const ledgerType = isDep ? "credit" : "debit";
         await db.ref(`team_data/${activeTeamId}/ledger`).push().set({
           tx_type: ledgerType,
@@ -1687,8 +1712,12 @@
           urn,
           created_at: now
         });
+      }
+
+      // 2. Whenever Cashier marks a bill as paid (if not already marked paid), reflect as a CREDIT in that individual's My Ledger
+      if (claim.paid_status !== "paid") {
         await db.ref(`team_data/${activeTeamId}/personal_tx/${claim.user_id}`).push().set({
-          tx_type: ledgerType,
+          tx_type: "credit",
           amount: Number(claim.amount),
           category: claim.category,
           remarks: `[URN: ${urn}] Paid via ${method}: ${claim.remarks}`,
@@ -1703,8 +1732,8 @@
         urn,
         member_upi: payeeUpi || claim.member_upi || ""
       });
-      await pushNotification(activeTeamId, [claim.user_id], `Bill Approved & Paid • ${team.name}`, `₹${Number(claim.amount).toFixed(2)} (${claim.category}) settled via ${method} • URN: ${urn}`, "my_transactions");
-      showFlash(`Bill approved & recorded as paid via ${method} • URN: ${urn}`, "success");
+      await pushNotification(activeTeamId, [claim.user_id], `Bill Paid (Credited) • ${team.name}`, `₹${Number(claim.amount).toFixed(2)} (${claim.category}) settled via ${method} & credited to your ledger • URN: ${urn}`, "my_transactions");
+      showFlash(`Marked as paid via ${method} & credited to ${uName}'s My Ledger • URN: ${urn}`, "success");
     }
 
     async function deleteClaimAndLinked(claimId) {
@@ -1879,12 +1908,10 @@
       const cashierUids = Object.entries(team.members || {}).filter(([, m]) => m.role === "cashier").map(([uid]) => uid);
       await pushNotification(activeTeamId, cashierUids, `Auto-Bill (${urn}) • ${team.name}`, `${currentUserProfile.name} paying ₹${amount.toFixed(2)} for ${material} at ${vendorName}.`, "dashboard");
 
-      // Auto-copy URN to clipboard so user can paste immediately in PhonePe/Paytm/GPay note
       navigator.clipboard?.writeText(urn).catch(() => {});
 
       const amtFormatted = amount.toFixed(2);
       const upiUrl = `upi://pay?pa=${encodeURIComponent(vendorVpa)}&pn=${encodeURIComponent(vendorName)}&am=${amtFormatted}&cu=INR&tn=${encodeURIComponent(urn)}`;
-      // Static P2P UPI QR (pa + pn + cu only — prevents NPCI dynamic-QR risk policy blocks in Paytm/PhonePe/GPay)
       const staticUpiQr = `upi://pay?pa=${encodeURIComponent(vendorVpa)}&pn=${encodeURIComponent(vendorName)}&cu=INR`;
 
       const resultBox = document.getElementById("scanPayResultBox");
@@ -1944,7 +1971,7 @@
         <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
           <div class="min-w-0">
             <h5 class="fw-bold mb-0 text-truncate">${escapeHtml(viewedUser.name)}'s Ledger</h5>
-            <small class="text-muted">Individual credits, approved bills &amp; personal balance</small>
+            <small class="text-muted">Individual paid reimbursements &amp; personal credits</small>
           </div>
           ${cashier ? `
             <select class="form-select form-select-sm rounded-pill w-auto" onchange="selectedLedgerUserId=this.value; renderMyTransactions();">
