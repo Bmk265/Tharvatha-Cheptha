@@ -31,8 +31,8 @@
     bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     z-index: 1025;
     padding: 0.35rem 0.75rem;
-    background: rgba(248, 250, 252, 0.95);
-    backdrop-filter: blur(6px);
+    background: rgba(244, 246, 251, 0.94);
+    backdrop-filter: blur(8px);
   }
 
   .chat-composer-inner {
@@ -51,13 +51,13 @@
   <div class="card chat-messages-card p-3 mb-2">
     <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2 gap-2 flex-shrink-0">
       <h6 class="fw-bold mb-0 text-truncate"><i class="bi bi-chat-left-text me-1 text-primary"></i>{{ active_team.name }} Chat</h6>
-      <span class="small text-muted flex-shrink-0">Team Only</span>
+      <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill flex-shrink-0">Live Sync</span>
     </div>
 
-    <div id="chatBox" class="pe-1">
+    <div id="chatBox" class="pe-1" data-last-id="{{ messages[-1].id if messages else 0 }}">
       {% for m in messages %}
         {% set is_mine = (m.user_id == current_user.id) %}
-        <div class="d-flex align-items-end gap-2 mb-2 {{ 'justify-content-end' if is_mine else 'justify-content-start' }}">
+        <div class="d-flex align-items-end gap-2 mb-2 {{ 'justify-content-end' if is_mine else 'justify-content-start' }}" data-msg-id="{{ m.id }}">
           {% if not is_mine %}
             {% if m.user.avatar_path %}
               <img src="{{ url_for('static', filename=m.user.avatar_path) }}" alt="{{ m.user.name }}" class="avatar-circle avatar-sm feed-avatar">
@@ -100,7 +100,7 @@
           {% endif %}
         </div>
       {% else %}
-        <p class="text-muted small text-center mt-4">No messages in this team yet.</p>
+        <p id="emptyChatPlaceholder" class="text-muted small text-center mt-4">No messages in this team yet.</p>
       {% endfor %}
     </div>
   </div>
@@ -135,7 +135,7 @@
                  class="form-control rounded-pill min-w-0"
                  placeholder="Message {{ active_team.name }}...">
 
-          <button type="submit" class="btn btn-primary rounded-pill px-3 flex-shrink-0">Send</button>
+          <button type="submit" class="btn btn-primary rounded-pill px-3 flex-shrink-0 fw-semibold">Send</button>
         </div>
       </form>
     </div>
@@ -170,5 +170,57 @@
     if (img) img.src = '';
     if (wrap) wrap.classList.add('d-none');
   }
+
+  function escChatHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str || '';
+    return d.innerHTML;
+  }
+
+  setInterval(async () => {
+    if (!chatBox || document.hidden) return;
+    const lastId = parseInt(chatBox.dataset.lastId || '0', 10);
+    try {
+      const resp = await fetch(`{{ url_for('live_updates') }}?after_chat_id=${lastId}`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      });
+      const data = await resp.json();
+      if (data && data.ok && Array.isArray(data.messages) && data.messages.length > 0) {
+        const placeholder = document.getElementById('emptyChatPlaceholder');
+        if (placeholder) placeholder.remove();
+
+        const wasNearBottom = (chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight) < 80;
+        for (const m of data.messages) {
+          if (document.querySelector(`[data-msg-id="${m.id}"]`)) continue;
+          const avatarHtml = m.avatar_url
+            ? `<img src="${escChatHtml(m.avatar_url)}" alt="${escChatHtml(m.user_name)}" class="avatar-circle avatar-sm feed-avatar">`
+            : `<span class="avatar-circle avatar-sm feed-avatar">${escChatHtml(m.initial)}</span>`;
+          const imgHtml = m.image_url
+            ? `<div class="mb-1"><a href="${escChatHtml(m.image_url)}" target="_blank" rel="noopener"><img src="${escChatHtml(m.image_url)}" alt="Chat image" class="rounded-3 border" style="display: block; max-width: 100%; max-height: 220px; width: auto; object-fit: cover;"></a></div>`
+            : '';
+          const msgHtml = m.message
+            ? `<div class="small" style="white-space: pre-line;">${escChatHtml(m.message)}</div>`
+            : '';
+
+          const row = document.createElement('div');
+          row.className = `d-flex align-items-end gap-2 mb-2 ${m.is_mine ? 'justify-content-end' : 'justify-content-start'}`;
+          row.dataset.msgId = m.id;
+          row.innerHTML = `
+            ${!m.is_mine ? avatarHtml : ''}
+            <div class="p-2 px-3 rounded-4 min-w-0 ${m.is_mine ? 'bg-primary text-white' : 'bg-light border text-dark'}" style="max-width: 78%; word-break: break-word;">
+              ${!m.is_mine ? `<div class="small fw-bold">${escChatHtml(m.user_name)}</div>` : ''}
+              ${imgHtml}
+              ${msgHtml}
+              <div class="text-end mt-1 ${m.is_mine ? 'text-white-50' : 'text-muted'}" style="font-size: 0.68rem;">${escChatHtml(m.created_at)}</div>
+            </div>
+            ${m.is_mine ? avatarHtml : ''}
+          `;
+          chatBox.appendChild(row);
+          chatBox.dataset.lastId = m.id;
+        }
+        if (wasNearBottom) chatBox.scrollTop = chatBox.scrollHeight;
+      }
+    } catch (e) {}
+  }, 4000);
 </script>
 {% endblock %}
