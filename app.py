@@ -1,5 +1,7 @@
 import os
 import re
+import csv
+import io
 import json
 import uuid
 import hmac
@@ -12,7 +14,7 @@ from urllib.parse import urlparse, urljoin, quote
 import requests
 from flask import (
     Flask, render_template, request, redirect, url_for,
-    flash, send_from_directory, jsonify
+    flash, send_from_directory, jsonify, Response
 )
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import (
@@ -129,6 +131,114 @@ def _extract_urn_from_remarks(remarks_text):
     return match.group(1) if match else None
 
 
+def _verify_cashfree_order_if_needed(order_id):
+    if not order_id or not CF_PG_ID or not CF_PG_SECRET:
+        return False
+    tx = WalletTransaction.query.filter_by(gateway_ref_id=order_id.strip(), tx_type='topup').first()
+    if not tx or tx.status == 'success':
+        return False
+
+    headers = {
+        "x-api-version": "2023-08-01",
+        "x-client-id": CF_PG_ID,
+        "x-client-secret": CF_PG_SECRET,
+        "Content-Type": "application/json"
+    }
+    try:
+        resp = requests.get(f"{CF_PG_BASE}/orders/{quote(order_id.strip())}", headers=headers, timeout=10)
+        if resp.status_code >= 400:
+            return False
+        data = resp.json()
+        if data.get('order_status') == 'PAID':
+            tx.status = 'success'
+            tx.urn = str(data.get('cf_order_id') or order_id)
+            wallet = get_or_create_wallet(tx.team_id)
+            wallet.balance = round((wallet.balance or 0.0) + tx.amount, 2)
+            db.session.add(PoolLedger(
+                team_id=tx.team_id,
+                tx_type='credit',
+                amount=tx.amount,
+                category='Monthly Deposit',
+                remarks=f"Cashfree PG Top-Up • Order: {order_id}",
+                user_id=tx.user_id
+            ))
+            db.session.commit()
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def _compute_team_settlements(team_id, team_memberships):
+    if not team_memberships:
+        return [], []
+
+    member_summaries = []
+    for tm in team_memberships:
+        if not tm.user:
+            continue
+        txs = PersonalTransaction.query.filter_by(team_id=team_id, user_id=tm.user_id).all()
+        net_bal = round(sum(t.amount if t.tx_type == 'credit' else -t.amount for t in txs), 2)
+        if round(tm.personal_balance or 0.0, 2) != net_bal:
+            tm.personal_balance = net_bal
+        member_summaries.append({
+            'user_id': tm.user_id,
+            'name': tm.user.name,
+            'upi_id': tm.user.upi_id or '',
+            'role': tm.role,
+            'net_balance': net_bal
+        })
+
+    if len(member_summaries) < 2:
+        return member_summaries, []
+
+    avg_balance = sum(m['net_balance'] for m in member_summaries) / len(member_summaries)
+    debtors = []
+    creditors = []
+    for m in member_summaries:
+        diff = round(m['net_balance'] - avg_balance, 2)
+        m['fair_diff'] = diff
+        if diff < -0.5:
+            debtors.append({'user': m, 'amount': abs(diff)})
+        elif diff > 0.5:
+            creditors.append({'user': m, 'amount': diff})
+
+    debtors.sort(key=lambda x: x['amount'], reverse=True)
+    creditors.sort(key=lambda x: x['amount'], reverse=True)
+
+    transfers = []
+    i, j = 0, 0
+    while i < len(debtors) and j < len(creditors):
+        d = debtors[i]
+        c = creditors[j]
+        pay_amt = round(min(d['amount'], c['amount']), 2)
+        if pay_amt >= 1.0:
+            upi_url = ""
+            if c['user']['upi_id']:
+                upi_url = (
+                    f"upi://pay?pa={quote(c['user']['upi_id'])}"
+                    f"&pn={quote(c['user']['name'])}"
+                    f"&am={pay_amt:.2f}&cu=INR&tn={quote('TeamPool Settlement')}"
+                )
+            transfers.append({
+                'from_id': d['user']['user_id'],
+                'from_name': d['user']['name'],
+                'to_id': c['user']['user_id'],
+                'to_name': c['user']['name'],
+                'to_upi': c['user']['upi_id'],
+                'amount': pay_amt,
+                'upi_url': upi_url
+            })
+        d['amount'] = round(d['amount'] - pay_amt, 2)
+        c['amount'] = round(c['amount'] - pay_amt, 2)
+        if d['amount'] <= 0.5:
+            i += 1
+        if c['amount'] <= 0.5:
+            j += 1
+
+    return member_summaries, transfers
+
+
 @app.errorhandler(413)
 def file_too_large(e):
     flash("Image file is too large. Please choose a photo under 20 MB.", "warning")
@@ -203,6 +313,7 @@ class BillClaim(db.Model):
     vendor_vpa = db.Column(db.String(120), nullable=True)
     vendor_name = db.Column(db.String(120), nullable=True)
     urn = db.Column(db.String(64), nullable=True)
+    receipt_path = db.Column(db.String(255), nullable=True)
     status = db.Column(db.String(20), default='pending')  # 'pending', 'approved', 'rejected'
     paid_status = db.Column(db.String(20), default='unpaid')  # 'unpaid', 'paid'
     created_at = db.Column(db.DateTime, default=datetime.now)
@@ -339,6 +450,7 @@ def ensure_schema_and_default_team():
             ('vendor_vpa', 'VARCHAR(120)'),
             ('vendor_name', 'VARCHAR(120)'),
             ('urn', 'VARCHAR(64)'),
+            ('receipt_path', 'VARCHAR(255)'),
             ('paid_status', "VARCHAR(20) DEFAULT 'unpaid'"),
         ],
         'personal_transaction': [('team_id', 'INTEGER')],
@@ -443,6 +555,13 @@ def super_admin_required(f):
     return decorated
 
 
+def _assert_claim_in_active_team(claim):
+    if getattr(current_user, 'is_super_admin', False):
+        return True
+    team, _ = get_active_team_context()
+    return bool(team and claim.team_id == team.id)
+
+
 def _unique_invite_code(base_name):
     clean = ''.join(ch for ch in base_name.upper() if ch.isalnum())[:6] or "TEAM"
     code = f"{clean}_{uuid.uuid4().hex[:6].upper()}"
@@ -475,7 +594,7 @@ def _remove_member_from_team(team_id, user_id):
     return team
 
 
-# ---------------- PWA & PUSH ROUTES ----------------
+# ---------------- PWA, PUSH & LIVE UPDATES ----------------
 @app.route('/manifest.json')
 def manifest():
     return send_from_directory('static', 'manifest.json')
@@ -484,6 +603,39 @@ def manifest():
 @app.route('/sw.js')
 def service_worker():
     return send_from_directory('static', 'sw.js', mimetype='application/javascript')
+
+
+@app.route('/api/live-updates')
+@login_required
+def live_updates():
+    team, _ = get_active_team_context()
+    after_chat_id = request.args.get('after_chat_id', type=int)
+    unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
+
+    new_messages = []
+    if team and after_chat_id is not None:
+        msgs = ChatMessage.query.filter(
+            ChatMessage.team_id == team.id,
+            ChatMessage.id > after_chat_id
+        ).order_by(ChatMessage.id.asc()).limit(50).all()
+        for m in msgs:
+            new_messages.append({
+                'id': m.id,
+                'user_id': m.user_id,
+                'user_name': m.user.name if m.user else 'Member',
+                'avatar_url': url_for('static', filename=m.user.avatar_path) if (m.user and m.user.avatar_path) else '',
+                'initial': (m.user.name[:1].upper() if (m.user and m.user.name) else 'M'),
+                'is_mine': (m.user_id == current_user.id),
+                'message': m.message or '',
+                'image_url': url_for('static', filename=m.image_path) if m.image_path else '',
+                'created_at': m.created_at.strftime('%d %b, %I:%M %p')
+            })
+
+    return jsonify({
+        'ok': True,
+        'unread_notifications': unread_count,
+        'messages': new_messages
+    })
 
 
 @app.route('/push/subscribe', methods=['POST'])
@@ -871,6 +1023,13 @@ def scan_pay_and_auto_claim():
     if '@' not in vendor_vpa or amount <= 0 or not material:
         return jsonify({'ok': False, 'error': 'Scan/enter a valid UPI ID, what you are paying for, and a valid amount.'}), 400
 
+    receipt_file = request.files.get('receipt')
+    saved_receipt_path = None
+    if receipt_file and receipt_file.filename:
+        saved_receipt_path = _save_uploaded_image(receipt_file)
+        if not saved_receipt_path:
+            return jsonify({'ok': False, 'error': 'Unsupported receipt format. Use PNG, JPG, JPEG, GIF, or WEBP.'}), 400
+
     category, _ = _format_category_and_remarks(raw_category, custom_cat, '')
     urn = _build_rich_urn(current_user.name, material, prefix="RM")
 
@@ -902,6 +1061,7 @@ def scan_pay_and_auto_claim():
         vendor_vpa=vendor_vpa,
         vendor_name=vendor_name,
         urn=urn,
+        receipt_path=saved_receipt_path,
         status='pending',
         paid_status='unpaid'
     )
@@ -943,6 +1103,10 @@ def scan_pay_and_auto_claim():
 @team_and_cashier_required
 def approve_and_record_claim_payment(claim_id):
     claim = BillClaim.query.get_or_404(claim_id)
+    if not _assert_claim_in_active_team(claim):
+        flash("You cannot modify claims from another team workspace.", "danger")
+        return redirect(url_for('dashboard'))
+
     team_name = claim.team.name if getattr(claim, 'team', None) else 'TEAM POOL'
     payment_method = (request.form.get('payment_method') or 'UPI App').strip()
     payee_upi = (request.form.get('payee_upi') or '').strip()
@@ -1008,6 +1172,10 @@ def approve_and_record_claim_payment(claim_id):
 @team_and_cashier_required
 def mark_claim_paid(claim_id):
     claim = BillClaim.query.get_or_404(claim_id)
+    if not _assert_claim_in_active_team(claim):
+        flash("You cannot modify claims from another team workspace.", "danger")
+        return redirect(url_for('dashboard'))
+
     team_name = claim.team.name if getattr(claim, 'team', None) else 'TEAM POOL'
     urn = claim.urn or _extract_urn_from_remarks(claim.remarks) or _build_rich_urn(
         claim.user.name if claim.user else 'USER',
@@ -1070,6 +1238,10 @@ def dashboard():
     team, membership = get_active_team_context()
     if not team:
         return redirect(url_for('profile'))
+
+    returned_order_id = (request.args.get('order_id') or '').strip()
+    if returned_order_id and _verify_cashfree_order_if_needed(returned_order_id):
+        flash(f"Cashfree payment verified ({returned_order_id})! Team Wallet credited.", "success")
 
     now = datetime.now()
     month_start = datetime(now.year, now.month, 1)
@@ -1149,6 +1321,7 @@ def dashboard():
             'amount': c.amount,
             'remarks': c.remarks,
             'urn': c.urn or _extract_urn_from_remarks(c.remarks),
+            'receipt_url': url_for('static', filename=c.receipt_path) if c.receipt_path else '',
             'date': c.created_at.strftime('%d %b %Y, %I:%M %p')
         })
     pending_by_user = sorted(pending_by_user_map.values(), key=lambda x: x['total_amount'], reverse=True)
@@ -1156,6 +1329,7 @@ def dashboard():
     pending_leave_requests = LeaveRequest.query.filter_by(team_id=team.id, status='pending').order_by(LeaveRequest.created_at.desc()).all()
     team_memberships = TeamMembership.query.filter_by(team_id=team.id).all()
     members = sorted([m.user for m in team_memberships if m.user], key=lambda u: u.name.lower())
+    member_balances, settlement_transfers = _compute_team_settlements(team.id, team_memberships)
 
     all_teams = Team.query.order_by(Team.created_at.desc()).all() if current_user.is_super_admin else []
     all_users = User.query.order_by(User.id.asc()).all() if current_user.is_super_admin else []
@@ -1185,6 +1359,8 @@ def dashboard():
         pending_leave_requests=pending_leave_requests,
         members=members,
         team_memberships=team_memberships,
+        member_balances=member_balances,
+        settlement_transfers=settlement_transfers,
         all_teams=all_teams,
         all_users=all_users,
         all_ledger_entries=all_ledger_entries,
@@ -1273,6 +1449,14 @@ def submit_claim():
         flash("Amount must be greater than 0.", "warning")
         return redirect(url_for('dashboard'))
 
+    receipt_file = request.files.get('receipt')
+    saved_receipt_path = None
+    if receipt_file and receipt_file.filename:
+        saved_receipt_path = _save_uploaded_image(receipt_file)
+        if not saved_receipt_path:
+            flash("Unsupported receipt format. Use PNG, JPG, JPEG, GIF, or WEBP.", "warning")
+            return redirect(url_for('dashboard'))
+
     urn = _build_rich_urn(current_user.name, category, prefix="CLM")
     formatted_remarks = f"[URN: {urn}] {remarks or category}"
 
@@ -1284,6 +1468,7 @@ def submit_claim():
         remarks=formatted_remarks,
         member_upi=current_user.upi_id or '',
         urn=urn,
+        receipt_path=saved_receipt_path,
         status='pending',
         paid_status='unpaid'
     )
@@ -1311,6 +1496,10 @@ def submit_claim():
 @team_and_cashier_required
 def process_claim(claim_id, action):
     claim = BillClaim.query.get_or_404(claim_id)
+    if not _assert_claim_in_active_team(claim):
+        flash("You cannot modify claims from another team workspace.", "danger")
+        return redirect(url_for('dashboard'))
+
     if claim.status != 'pending':
         flash("Claim already processed.", "warning")
         return redirect(url_for('dashboard'))
@@ -1499,19 +1688,13 @@ def delete_personal_transaction(tx_id):
     return redirect(url_for('my_transactions', user_id=tx.user_id if tx.user_id != current_user.id else None))
 
 
-@app.route('/all-transactions')
-@login_required
-def all_transactions():
-    team, _ = get_active_team_context()
-    if not team:
-        return redirect(url_for('profile'))
-
+def _query_filtered_ledger(team_id):
     person_filter = request.args.get('person', '')
     month_filter = request.args.get('month', '')
     category_filter = request.args.get('category', '')
     urn_filter = (request.args.get('urn') or '').strip()
 
-    query = PoolLedger.query.filter_by(team_id=team.id)
+    query = PoolLedger.query.filter_by(team_id=team_id)
     if person_filter:
         query = query.filter(PoolLedger.user_id == int(person_filter))
     if category_filter:
@@ -1523,6 +1706,17 @@ def all_transactions():
     if month_filter:
         entries = [e for e in entries if e.created_at.strftime('%Y-%m') == month_filter]
 
+    return entries, person_filter, month_filter, category_filter, urn_filter
+
+
+@app.route('/all-transactions')
+@login_required
+def all_transactions():
+    team, _ = get_active_team_context()
+    if not team:
+        return redirect(url_for('profile'))
+
+    entries, person_filter, month_filter, category_filter, urn_filter = _query_filtered_ledger(team.id)
     total_inflow = sum(e.amount for e in entries if e.tx_type in ['opening', 'credit'])
     total_outflow = sum(e.amount for e in entries if e.tx_type == 'debit')
 
@@ -1540,6 +1734,41 @@ def all_transactions():
         urn_filter=urn_filter,
         total_inflow=total_inflow,
         total_outflow=total_outflow
+    )
+
+
+@app.route('/export/statement')
+@login_required
+def export_statement_csv():
+    team, _ = get_active_team_context()
+    if not team:
+        return redirect(url_for('profile'))
+
+    entries, _, month_filter, _, _ = _query_filtered_ledger(team.id)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['Date & Time', 'Type', 'Category', 'Member', 'Amount (INR)', 'URN', 'Remarks'])
+
+    for e in entries:
+        urn = _extract_urn_from_remarks(e.remarks) or ''
+        writer.writerow([
+            e.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+            e.tx_type.upper(),
+            e.category,
+            e.user.name if e.user else 'General Pool',
+            f"{e.amount:.2f}",
+            urn,
+            e.remarks or ''
+        ])
+
+    safe_team = re.sub(r'[^A-Za-z0-9_-]', '_', team.name)
+    suffix = month_filter if month_filter else datetime.now().strftime('%Y-%m-%d')
+    filename = f"{safe_team}_Statement_{suffix}.csv"
+
+    return Response(
+        output.getvalue(),
+        mimetype='text/csv',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'}
     )
 
 
