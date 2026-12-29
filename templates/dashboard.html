@@ -12,13 +12,11 @@
     <small class="text-muted">Manage invite link &amp; roles in <a href="{{ url_for('profile') }}" class="text-decoration-none fw-semibold">Workspace</a></small>
   </div>
   <div class="d-flex gap-2 flex-wrap">
-    <button type="button" class="btn btn-sm btn-white bg-white border rounded-pill px-3 shadow-sm position-relative" data-bs-toggle="modal" data-bs-target="#notificationsModal">
+    <button type="button" class="btn btn-sm bg-white border rounded-pill px-3 shadow-sm position-relative" data-bs-toggle="modal" data-bs-target="#notificationsModal">
       <i class="bi bi-bell-fill text-primary me-1"></i>Alerts
-      {% if unread_notifications_count > 0 %}
-        <span class="badge bg-danger rounded-pill ms-1">{{ unread_notifications_count }}</span>
-      {% endif %}
+      <span id="headerUnreadBadge" class="badge bg-danger rounded-pill ms-1 {{ '' if unread_notifications_count > 0 else 'd-none' }}">{{ unread_notifications_count }}</span>
     </button>
-    <a href="{{ url_for('chat') }}" class="btn btn-sm btn-white bg-white border rounded-pill px-3 shadow-sm">
+    <a href="{{ url_for('chat') }}" class="btn btn-sm bg-white border rounded-pill px-3 shadow-sm">
       <i class="bi bi-chat-dots text-primary me-1"></i>Chat
     </a>
     <a href="{{ url_for('all_transactions') }}" class="btn btn-sm btn-dark rounded-pill px-3 shadow-sm">
@@ -60,19 +58,19 @@
   </div>
 </div>
 
-<!-- Smart Action Bar: Scan & Pay QR (Also accessible via center + in bottom bar) & Cashfree PG Top-Up -->
+<!-- Smart Action Bar -->
 <div class="card p-3 mb-3">
   <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
     <div>
       <h6 class="fw-bold mb-0"><i class="bi bi-qr-code-scan text-primary me-1"></i>Scan &amp; Pay Shop QR</h6>
-      <small class="text-muted">Also available anytime under the <strong>+</strong> button below</small>
+      <small class="text-muted">Pay via phone app with auto-URN &amp; receipt attachment</small>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-      <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="openGlobalScanPayModal()">
+      <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" onclick="openGlobalScanPayModal()">
         <i class="bi bi-camera me-1"></i>Scan &amp; Pay QR
       </button>
       {% if is_cashier %}
-      <button type="button" class="btn btn-sm btn-success rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#cashfreeTopupModal">
+      <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#cashfreeTopupModal">
         <i class="bi bi-plus-circle me-1"></i>Add Money (PG)
       </button>
       {% endif %}
@@ -80,7 +78,7 @@
   </div>
 </div>
 
-<!-- Tappable Pending Bills Card (Sum Total + Credit/Debit Breakdown) -->
+<!-- Tappable Pending Bills Card -->
 <div class="card p-3 mb-3 border-warning border-opacity-50" role="button" tabindex="0" data-bs-toggle="modal" data-bs-target="#pendingByPersonModal" style="cursor: pointer;">
   <div class="d-flex justify-content-between align-items-center gap-2">
     <div class="flex-grow-1 min-w-0">
@@ -113,7 +111,7 @@
 <!-- Popup 1: Individual Person Pending Bills -->
 <div class="modal fade" id="pendingByPersonModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0 rounded-4">
+    <div class="modal-content border-0 rounded-4 shadow-lg">
       <div class="modal-header border-0 pb-2">
         <div>
           <h6 class="modal-title fw-bold mb-0"><i class="bi bi-people-fill text-warning me-1"></i>Pending Bills by Member</h6>
@@ -167,7 +165,7 @@
 <!-- Popup 2: Individual Person's Pending Transactions -->
 <div class="modal fade" id="personPendingDetailsModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0 rounded-4">
+    <div class="modal-content border-0 rounded-4 shadow-lg">
       <div class="modal-header border-0 pb-2">
         <div class="d-flex align-items-center gap-2">
           <button type="button" class="btn btn-sm btn-light border rounded-pill px-2" onclick="backToPendingByPersonModal()" title="Back to members list">
@@ -199,7 +197,7 @@
   </div>
 </div>
 
-<!-- Cashier Approvals: Pending Bills & Approved Unpaid Bills with Pay + Mark as Paid -->
+<!-- Cashier Approvals: Pending Bills & Approved Unpaid Bills -->
 {% if is_cashier %}
   <div class="card p-3 mb-3 border-warning border-opacity-50">
     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -219,6 +217,13 @@
               <span class="badge bg-dark rounded-pill">{{ c.category }}</span>
               {% if c.urn %}
                 <span class="badge bg-primary rounded-pill">URN: {{ c.urn }}</span>
+              {% endif %}
+              {% if c.receipt_path %}
+                <button type="button"
+                        class="badge bg-info text-dark border-0 rounded-pill"
+                        onclick="openReceiptPreview('{{ url_for('static', filename=c.receipt_path) }}')">
+                  <i class="bi bi-image me-1"></i>View Receipt
+                </button>
               {% endif %}
               <span class="badge bg-white text-muted border rounded-pill">{{ c.created_at.strftime('%d %b %Y') }}</span>
             </div>
@@ -260,9 +265,18 @@
       <div class="border rounded-4 p-3 mb-2 bg-light d-flex justify-content-between align-items-start gap-2 flex-wrap">
         <div class="min-w-0">
           <div class="fw-bold small num-tabular">{{ c.user.name }} • ₹{{ "%.2f"|format(c.amount) }} • {{ c.category }}</div>
-          {% if c.urn %}
-            <div class="small fw-semibold text-primary mt-1">URN: {{ c.urn }}</div>
-          {% endif %}
+          <div class="d-flex gap-1 flex-wrap my-1">
+            {% if c.urn %}
+              <span class="badge bg-primary rounded-pill">URN: {{ c.urn }}</span>
+            {% endif %}
+            {% if c.receipt_path %}
+              <button type="button"
+                      class="badge bg-info text-dark border-0 rounded-pill"
+                      onclick="openReceiptPreview('{{ url_for('static', filename=c.receipt_path) }}')">
+                <i class="bi bi-image me-1"></i>Receipt
+              </button>
+            {% endif %}
+          </div>
           <div class="small text-muted" style="word-break: break-word;">{{ c.remarks }}</div>
         </div>
         <div class="d-flex gap-1 flex-shrink-0 flex-wrap">
@@ -308,6 +322,68 @@
   {% endif %}
 {% endif %}
 
+<!-- Smart Month-End Settle-Up Engine -->
+{% if member_balances|length > 1 %}
+<div class="card p-3 mb-3" id="settleUpCard">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div>
+      <h6 class="fw-bold mb-0"><i class="bi bi-arrow-left-right text-primary me-1"></i>Smart Settle-Up</h6>
+      <small class="text-muted">Equal-share net balance comparison across {{ member_balances|length }} members</small>
+    </div>
+    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill">
+      {{ settlement_transfers|length }} transfer(s)
+    </span>
+  </div>
+
+  <div class="row g-2 mb-3">
+    {% for mb in member_balances %}
+      <div class="col-6 col-sm-4">
+        <div class="stat-tile p-2 px-3 h-100">
+          <div class="small fw-semibold text-truncate">{{ mb.name }}</div>
+          <div class="fw-bold small num-tabular {{ 'text-success' if mb.net_balance >= 0 else 'text-danger' }}">
+            {{ '+' if mb.net_balance >= 0 else '' }}₹{{ "%.2f"|format(mb.net_balance) }}
+          </div>
+          <div class="text-muted" style="font-size: 0.66rem;">
+            {% if mb.fair_diff > 0.5 %}
+              To receive ₹{{ "%.2f"|format(mb.fair_diff) }}
+            {% elif mb.fair_diff < -0.5 %}
+              Owes ₹{{ "%.2f"|format(mb.fair_diff|abs) }}
+            {% else %}
+              Settled
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if settlement_transfers %}
+    <div class="small fw-bold text-uppercase text-muted mb-2" style="font-size: 0.68rem; letter-spacing: 0.05em;">
+      Suggested Transfers
+    </div>
+    {% for tr in settlement_transfers %}
+      <div class="d-flex justify-content-between align-items-center p-2 px-3 rounded-3 bg-light border mb-2 gap-2 flex-wrap">
+        <div class="small">
+          <strong>{{ tr.from_name }}</strong>
+          <i class="bi bi-arrow-right text-primary mx-1"></i>
+          <strong>{{ tr.to_name }}</strong>
+          <span class="fw-bold text-primary num-tabular ms-1">₹{{ "%.2f"|format(tr.amount) }}</span>
+        </div>
+        {% if tr.upi_url %}
+          <a href="{{ tr.upi_url }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+            <i class="bi bi-send me-1"></i>Settle via UPI
+          </a>
+        {% else %}
+          <span class="badge bg-white text-muted border rounded-pill">No UPI ID set</span>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="small text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Everyone is evenly balanced!</div>
+  {% endif %}
+</div>
+{% endif %}
+
 <!-- Monthly Expense Matrix -->
 <div class="card p-3 mb-3">
   <div class="d-flex justify-content-between align-items-center mb-2">
@@ -317,7 +393,7 @@
   <div class="row g-2">
     {% for cat in expense_categories %}
       <div class="col-6 col-md-4">
-        <div class="p-2 px-3 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+        <div class="stat-tile p-2 px-3 h-100 d-flex flex-column justify-content-between">
           <span class="text-muted" style="font-size: 0.74rem;">{{ cat }}</span>
           <span class="fw-bold small num-tabular mt-1">₹{{ "%.2f"|format(category_totals[cat]) }}</span>
         </div>
@@ -363,7 +439,7 @@
       <input type="text" name="remarks" class="form-control form-control-sm" placeholder="Remarks / receipt reference" required>
     </div>
     <div class="col-12">
-      <button class="btn btn-primary btn-sm w-100 rounded-pill py-2">Post to Ledger</button>
+      <button class="btn btn-primary btn-sm w-100 rounded-pill py-2 fw-semibold">Post to Ledger</button>
     </div>
   </form>
 </div>
@@ -371,7 +447,7 @@
 <div class="card p-3 mb-3" id="manualEntryCard">
   <h6 class="fw-bold mb-1">Submit Bill or Monthly Deposit</h6>
   <p class="small text-muted mb-2"><strong>Monthly Deposit</strong> posts as <strong>Credit</strong>; all other categories post as <strong>Debit</strong> upon Cashier approval.</p>
-  <form method="POST" action="{{ url_for('submit_claim') }}" class="row g-2">
+  <form method="POST" action="{{ url_for('submit_claim') }}" enctype="multipart/form-data" class="row g-2">
     <div class="col-5">
       <input type="number" step="0.01" name="amount" class="form-control form-control-sm num-tabular" placeholder="Amount (₹)" required>
     </div>
@@ -389,13 +465,17 @@
       <input type="text" name="remarks" class="form-control form-control-sm" placeholder="Remarks (details of bill or deposit)" required>
     </div>
     <div class="col-12">
-      <button class="btn btn-success btn-sm w-100 rounded-pill py-2">Submit for Cashier Approval</button>
+      <label class="form-label small text-muted mb-1">Attach Bill / Receipt Photo (Optional)</label>
+      <input type="file" name="receipt" accept="image/*" class="form-control form-control-sm">
+    </div>
+    <div class="col-12">
+      <button class="btn btn-success btn-sm w-100 rounded-pill py-2 fw-semibold">Submit for Cashier Approval</button>
     </div>
   </form>
 </div>
 {% endif %}
 
-<!-- All Bills Submitted in Current Month (Mobile-Safe Right Amount Alignment) -->
+<!-- All Bills Submitted in Current Month -->
 <div class="card p-3 mb-3">
   <div class="d-flex justify-content-between align-items-center mb-2">
     <h6 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-1"></i>All Bills ({{ current_month_label }})</h6>
@@ -410,6 +490,14 @@
           <span class="badge {{ 'bg-success' if b.status == 'approved' else ('bg-warning text-dark' if b.status == 'pending' else 'bg-secondary') }} rounded-pill" style="font-size: 0.62rem;">{{ b.status|upper }}</span>
           {% if b.paid_status == 'paid' %}
             <span class="badge bg-info text-dark rounded-pill" style="font-size: 0.62rem;">PAID</span>
+          {% endif %}
+          {% if b.receipt_path %}
+            <button type="button"
+                    class="badge bg-light text-primary border rounded-pill"
+                    style="font-size: 0.62rem;"
+                    onclick="openReceiptPreview('{{ url_for('static', filename=b.receipt_path) }}')">
+              <i class="bi bi-image"></i> Receipt
+            </button>
           {% endif %}
         </div>
         <div class="text-muted mt-1" style="font-size: 0.74rem; word-break: break-word;">
@@ -464,11 +552,11 @@
 </div>
 {% endif %}
 
-<!-- Cashier Approve & Pay Modal (Defaults to Team Member's UPI ID + Uses Same URN) -->
+<!-- Cashier Approve & Pay Modal -->
 {% if is_cashier %}
 <div class="modal fade" id="cashierPayModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 rounded-4">
+    <div class="modal-content border-0 rounded-4 shadow-lg">
       <div class="modal-header border-0 pb-1">
         <div>
           <h6 class="modal-title fw-bold mb-0"><i class="bi bi-wallet2 text-primary me-1"></i>Approve &amp; Pay Bill</h6>
@@ -509,7 +597,7 @@
             <a href="#" id="cashierOpenUpiAppBtn" class="btn btn-outline-primary btn-sm rounded-pill py-2">
               <i class="bi bi-box-arrow-up-right me-1"></i>Open Phone Payment App (with URN Note)
             </a>
-            <button type="submit" class="btn btn-success btn-sm rounded-pill py-2">
+            <button type="submit" class="btn btn-success btn-sm rounded-pill py-2 fw-semibold">
               <i class="bi bi-check2-circle me-1"></i>Approve &amp; Confirm Payment (Same URN)
             </button>
           </div>
@@ -522,7 +610,7 @@
 <!-- Cashfree PG Top-Up Modal (Cashier) -->
 <div class="modal fade" id="cashfreeTopupModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content border-0 rounded-4">
+    <div class="modal-content border-0 rounded-4 shadow-lg">
       <div class="modal-header border-0 pb-1">
         <div>
           <h6 class="modal-title fw-bold mb-0"><i class="bi bi-wallet2 text-success me-1"></i>Add Money via Cashfree PG</h6>
@@ -536,7 +624,7 @@
           <input type="number" step="0.01" min="1" id="cfTopupAmount" class="form-control form-control-sm num-tabular" placeholder="500.00" required>
         </div>
         <div class="small text-muted mb-3" id="cfTopupStatus"></div>
-        <button type="button" class="btn btn-success btn-sm w-100 rounded-pill py-2" onclick="launchCashfreePgTopup()">
+        <button type="button" class="btn btn-success btn-sm w-100 rounded-pill py-2 fw-semibold" onclick="launchCashfreePgTopup()">
           Proceed to Cashfree Checkout
         </button>
       </div>
@@ -655,12 +743,16 @@
       const badgeText = item.is_deposit ? 'CREDIT' : 'DEBIT';
       const amtClass = item.is_deposit ? 'text-success' : 'text-danger';
       const sign = item.is_deposit ? '+' : '-';
+      const receiptBtn = item.receipt_url
+        ? `<button type="button" class="badge bg-info text-dark border-0 rounded-pill" onclick="openReceiptPreview('${escapeHtml(item.receipt_url)}')"><i class="bi bi-image me-1"></i>Receipt</button>`
+        : '';
       return `
         <div class="border rounded-4 p-3 mb-2 bg-light d-flex justify-content-between align-items-start gap-2">
           <div class="flex-grow-1 min-w-0">
             <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
               <span class="badge ${badgeClass} rounded-pill" style="font-size: 0.62rem;">${badgeText}</span>
               <span class="fw-bold small text-dark">${escapeHtml(item.category)}</span>
+              ${receiptBtn}
             </div>
             <div class="small text-secondary">${escapeHtml(item.remarks)}</div>
             <div class="text-muted mt-1" style="font-size: 0.68rem;">${escapeHtml(item.date)}</div>
